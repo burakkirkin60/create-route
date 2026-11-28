@@ -5,10 +5,19 @@
 - `main` contains release-ready code.
 - `develop` is the integration branch for the next release.
 - Each developer has a persistent work branch: `feature/dev1`, `feature/dev2`, `feature/dev3`, `feature/dev4`, or `feature/dev5`.
-- Dev5 is the project owner and uses `feature/dev5`.
 - `feature/integration` is the shared branch for combining developer work.
 - `feature/testing` is the shared branch for testing the combined candidate before it reaches `develop`.
 - Create all work and shared branches from `develop`. Each developer should commit to their assigned branch.
+
+## Developer roles and branch ownership
+
+| Developer | Role | Assigned branch |
+| --- | --- | --- |
+| Dev1 | Feature developer | `feature/dev1` |
+| Dev2 | Feature developer | `feature/dev2` |
+| Dev3 | Feature developer | `feature/dev3` |
+| Dev4 | Feature developer | `feature/dev4` |
+| Dev5 | Project owner and feature developer | `feature/dev5` |
 
 ## Branch naming
 
