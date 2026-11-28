@@ -8,8 +8,10 @@
 - `feature/integration`: combines developer changes
 - `feature/testing`: tests the combined candidate
 
+Dev1 through Dev5 all have the general developer role and use their assigned `feature/devN` branch.
+
 The pull request flow is:
 
 `feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for developer roles, branch rules, and pull request requirements.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch rules and pull request requirements.
