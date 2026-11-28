@@ -21,6 +21,12 @@ All five developers have the same general developer role. Each uses the assigned
 
 Use the assigned `feature/devN` branch for that developer's new updates. Create all developer branches from `develop`.
 
+## Repository permissions
+
+- Developers need the GitHub `Write` permission to push to their feature branches and open pull requests.
+- The repository owner keeps `Admin` access for repository settings.
+- A pending invitation does not grant active repository access. Each invitee must accept the invitation first.
+
 ## Shared feature branches
 
 - `feature/integration` combines work from `feature/dev1` through `feature/dev5`.
