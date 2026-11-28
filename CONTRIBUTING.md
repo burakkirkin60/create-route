@@ -9,13 +9,15 @@ GitHub branches are refs, not folders. A branch named `develop` cannot have bran
 
 ## Developer roles and branches
 
+All five developers have the same general developer role. Each uses the assigned branch:
+
 | Developer | Role | Assigned branch |
 | --- | --- | --- |
-| Dev1 | Feature developer | `feature/dev1` |
-| Dev2 | Feature developer | `feature/dev2` |
-| Dev3 | Feature developer | `feature/dev3` |
-| Dev4 | Feature developer | `feature/dev4` |
-| Dev5 | Project owner and feature developer | `feature/dev5` |
+| Dev1 | General developer | `feature/dev1` |
+| Dev2 | General developer | `feature/dev2` |
+| Dev3 | General developer | `feature/dev3` |
+| Dev4 | General developer | `feature/dev4` |
+| Dev5 | General developer | `feature/dev5` |
 
 Use the assigned `feature/devN` branch for that developer's new updates. Create all developer branches from `develop`.
 
