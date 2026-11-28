@@ -3,17 +3,18 @@
 ## Branch structure
 
 - `main`: release-ready code
-- `develop`: shared base for upcoming work
+- `develop`: shared base for upcoming work and integration
+- `dev1` through `dev5`: developer branches created from `develop`
 - `feature/dev1` through `feature/dev5`: developer-specific update branches
 - `feature/integration`: combines developer changes
 - `feature/testing`: tests the combined candidate
 
-Dev1 through Dev5 all have the general developer role and use their assigned `feature/devN` branch.
+All five developers have the same general developer role. Each developer may use the matching `devN` branch and `feature/devN` branch for their work.
 
-The pull request flow is:
+The pull request flow for feature updates is:
 
 `feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-Each developer needs GitHub `Write` permission to push to their feature branch and open pull requests. Pending invitations must be accepted before access becomes active.
+Developers need GitHub `Write` permission to push branches and open pull requests. A pending invitation becomes active only after the invitee accepts it.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch rules and pull request requirements.
