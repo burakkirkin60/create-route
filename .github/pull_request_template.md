@@ -20,7 +20,7 @@
 - [ ] No secrets or credentials are included.
 - [ ] User-interface changes include screenshots when useful.
 
-## Reviewer checklist
+## Maintainer merge checklist
 
 - [ ] At least one reviewer other than the author approved this pull request.
 - [ ] Review conversations are resolved.
