@@ -28,7 +28,7 @@ This directory contains the Create Route Flutter client. The backend is maintain
 ## Dependency rules
 
 - Flutter SDK and Flutter's test SDK are the only dependencies in the initial manifest.
-- Add a package only when a specific app requirement needs it. Prefer `flutter pub add <package>) and review the package's maintenance, license, and platform support.
+- Add a package only when a specific app requirement needs it. Prefer `flutter pub add <package>` and review the package's maintenance, license, and platform support.
 - Commit `pubspec.lock` so developers resolve the same package versions.
 - Keep credentials out of `pubspec.yaml` and source code. Use local ignored configuration or the platform's secret management.
 
