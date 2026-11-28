@@ -14,4 +14,6 @@ The pull request flow is:
 
 `feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
+Each developer needs GitHub `Write` permission to push to their feature branch and open pull requests. Pending invitations must be accepted before access becomes active.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch rules and pull request requirements.
