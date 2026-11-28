@@ -19,7 +19,7 @@ All five developers have the same general developer role. Each developer has a m
 | Dev4 | General developer | `dev4` | `feature/dev4` |
 | Dev5 | General developer | `dev5` | `feature/dev5` |
 
-Use the matching `feature/devN` branch for developer updates. Keep developer branches based on and synchronized with `develop`.
+Use the matching `feature/devN` branch for developer updates. Keep developer branches based on and synchronized with `develop`. Push directly only to your assigned `feature/devN` branch.
 
 ## Repository permissions
 
@@ -31,24 +31,37 @@ Use the matching `feature/devN` branch for developer updates. Keep developer bra
 
 - `feature/integration` combines work from `feature/dev1` through `feature/dev5`.
 - `feature/testing` is used to test the combined candidate before it reaches `develop`.
+- Both shared branches are based on `develop`; update them from `develop` after a candidate is accepted.
 
-Both shared branches are based on `develop`.
+## Pull request requirements
 
-## Pull request workflow
+- Use the repository pull request template.
+- Use a clear title with a type prefix: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
+- Describe the purpose and user-visible impact, link the related issue, and list tests or manual checks performed.
+- Keep each pull request focused. Include screenshots for user-interface changes when they help reviewers.
+- Request at least one approval from a team member who did not author the pull request.
+- Resolve review conversations and address requested changes before merging.
+- Run the project's available tests, lint checks, and build. If an automated check is not configured, record the manual verification in the pull request.
+- Do not merge with unresolved conflicts or failing required checks.
 
-1. Sync your developer and update branches with `develop` before starting new work.
-2. Commit and push updates to your assigned `feature/devN` branch.
-3. Open a pull request from `feature/devN` to `feature/integration`. Link the related issue and describe the change.
-4. When the combined changes are ready, open a pull request from `feature/integration` to `feature/testing`. Run available automated and manual checks.
-5. After the candidate passes testing, open a pull request from `feature/testing` to `develop`.
-6. Request at least one approval from a team member who did not author each pull request. Resolve review conversations and ensure required checks pass when configured.
-7. Keep the developer and shared branches for future work. Sync them from `develop` after each accepted candidate.
+## Pull request and merge flow
 
-Do not push directly to `main` or `develop`; use pull requests.
+1. Sync your assigned `feature/devN` branch with `develop` before starting new work.
+2. Push your changes to `feature/devN` and open a pull request with base `feature/integration`.
+3. After review and verification, squash-merge each developer pull request into `feature/integration`.
+4. When the combined work is ready, open a pull request from `feature/integration` to `feature/testing`. Merge with a merge commit, then run the full available test suite and manual checks.
+5. After the candidate passes testing, open a pull request from `feature/testing` to `develop`. Merge with a merge commit after review and checks.
+6. For a release, open a pull request from `develop` to `main`. Merge with a merge commit after review and checks.
 
-## Releasing
+Do not push directly to `main` or `develop`; use the pull request flow. Keep the persistent developer and shared branches for future work.
 
-When `develop` is ready for release, open a pull request from `develop` to `main`. Apply the same review and check requirements. Use a merge commit so the release integration point remains visible in the history.
+## Review responsibilities
+
+All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and any risks described in the pull request. The author is responsible for responding to comments and updating the branch.
+
+## Branch protection status
+
+These review and merge rules are the team's required workflow. GitHub is not currently enforcing branch protection for this private repository on its current plan. Until enforcement is enabled, the repository owner and reviewers must verify the requirements before merging.
 
 ## Branch naming
 
