@@ -1,12 +1,29 @@
 # API
 
-The Create Route backend will live in this directory in the same repository as the Flutter client.
+The Create Route backend lives here as a Dart application. It uses Shelf for HTTP request handling and middleware.
 
-## Stack decision pending
+## Requirements
 
-The backend language, runtime, framework, package manager, and database have not been selected. Agree on those choices with the team before adding a manifest or generated application code.
+- Dart SDK 3.9 or later.
+- Network access to resolve the Shelf package the first time dependencies are installed.
 
-Once selected, document the required runtime version and the install, run, test, and build commands here. Keep backend dependencies and configuration inside `apps/api/`.
+## Run locally
+
+From this directory:
+
+```sh
+dart pub get
+dart run bin/server.dart
+```
+
+The starter server listens on `127.0.0.1:8080` by default and exposes `GET /health`, which returns a small JSON health response. Set `HOST` or `PORT` environment variables to change the bind address or port. Keep the default host on loopback for local development; configure network binding deliberately when testing from a device or deploying.
+
+## Project conventions
+
+- Keep API source under `bin/` for the executable entry point and add `lib/` modules when reusable server code is needed.
+- Keep dependencies in `pubspec.yaml` and commit the generated `pubspec.lock` for this application.
+- Add packages only for a concrete API need; document meaningful dependencies in the pull request.
+- Keep database access, authentication, and business endpoints out of the starter health handler until their design is agreed.
 
 ## Secrets
 
