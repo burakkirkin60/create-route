@@ -17,7 +17,7 @@ All five developers have the same general developer role. Each uses the assigned
 | Dev2 | General developer | `feature/dev2` |
 | Dev3 | General developer | `feature/dev3` |
 | Dev4 | General developer | `feature/dev4` |
-| Dev5 | General developer | `feature/dev5` |
+| Dev5 | Combining developer | `feature/dev5` |
 
 Use the assigned `feature/devN` branch for that developer's new updates. Create all developer branches from `develop`.
 
