@@ -1,14 +1,17 @@
 # Create Route
 
-Create Route is a Flutter mobile application with its backend maintained in this repository.
+Create Route is a Flutter mobile application and a Dart API maintained in one repository.
 
 ## Repository structure
 
 ```text
 .
 ├── apps/
-│   ├── api/                    # Backend; runtime and package manager are to be selected
-│   └── mobile/                 # Flutter application
+│   ├── api/                    # Dart API using Shelf
+│   │   ├── bin/server.dart
+│   │   ├── analysis_options.yaml
+│   │   └── pubspec.yaml
+│   └── mobile/                 # Flutter application written in Dart
 │       ├── lib/
 │       │   ├── app/            # App shell and navigation
 │       │   ├── core/           # Shared client concerns
@@ -36,9 +39,17 @@ See [Project structure and naming](docs/architecture/project-structure.md) for t
 
 The Dart source and package manifest are included. Native `android/` and `ios/` project files are generated with the Flutter SDK after the application identifiers are decided.
 
-### Backend
+### API
 
-The backend belongs in `apps/api`, but its runtime and package manager have not been selected. See [backend setup](apps/api/README.md) before adding backend dependencies.
+Install Dart SDK 3.9 or later. From the repository root:
+
+```sh
+cd apps/api
+dart pub get
+dart run bin/server.dart
+```
+
+The local server listens on `127.0.0.1:8080` by default. Its starter health endpoint is `GET /health`. See [API setup](apps/api/README.md) for host and port configuration.
 
 ## Configuration and secrets
 
