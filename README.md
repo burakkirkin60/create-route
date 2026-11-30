@@ -18,6 +18,8 @@ All five developers have the same general developer role. Each developer uses th
 
 `devN` → `develop` → `main`
 
-The flow is `devN` → `develop` → `main`. Push updates directly to your assigned `devN` branch, then open a pull request to `develop`; use a pull request from `develop` to `main` for a release. Do not create `feature/*` branches. Each pull request requires at least one approval from a developer other than its author, approval of the latest reviewable push by someone other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `develop` or `main`.
+Push changes to your assigned `devN` branch, then open a pull request to `develop`. For a release, open a pull request from `develop` to `main`. Do not create `feature/*` branches or push directly to `develop` or `main`.
 
-The active GitHub ruleset protects `main` and `develop`. It requires pull requests, independent approval, and resolved review conversations, and blocks force pushes and branch deletion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+Each pull request requires at least one approval from a developer other than its author. The latest push must also receive approval from someone other than its author. Resolve review conversations before merging. Run relevant tests and checks, and report the results in the pull request.
+
+The active GitHub ruleset protects `main` and `develop`, requires pull requests and independent approval, and blocks force pushes and branch deletion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
