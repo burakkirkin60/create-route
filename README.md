@@ -70,7 +70,7 @@ cd create-route
 git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
 ```
 
-Use your assigned `dev1`–`dev5` branch for current base-code work. Push base code directly to that branch; developers with GitHub `Write` permission can technically push to any unprotected branch, so coordinate before changing another developer's branch. To integrate work, open a pull request from `devN` to `develop`, then use a pull request from `develop` to `main`. Feature branches are reserved for later and are not required for current base-code work. See [Contributing](CONTRIBUTING.md) for branch protection, review, and merge rules.
+Use your assigned `dev1`–`dev5` branch for base-code work and push updates there. Open a pull request from `devN` to `develop`; release changes flow from `develop` to `main` through a pull request. See [Contributing](CONTRIBUTING.md) for branch protection, review, and merge rules.
 
 ## Run the mobile app
 
