@@ -31,7 +31,11 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CitySelectionScreen(onRouteRequested: (_) => requestCount++),
+        home: CitySelectionScreen(
+          onRouteRequested: (_) async {
+            requestCount++;
+          },
+        ),
       ),
     );
 
@@ -68,7 +72,11 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CitySelectionScreen(onRouteRequested: (_) => requestCount++),
+        home: CitySelectionScreen(
+          onRouteRequested: (_) async {
+            requestCount++;
+          },
+        ),
       ),
     );
 
@@ -110,7 +118,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CitySelectionScreen(
-          onRouteRequested: (selection) {
+          onRouteRequested: (selection) async {
             requestedRoute = selection;
             requestCount++;
           },
