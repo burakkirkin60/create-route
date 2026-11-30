@@ -17,7 +17,7 @@ class RouteCitySelection {
 
 class CitySelectionScreen extends StatefulWidget {
   final ValueChanged<RouteCitySelection>? onSelectionChanged;
-  final ValueChanged<RouteCitySelection>? onRouteRequested;
+  final Future<void> Function(RouteCitySelection)? onRouteRequested;
 
   const CitySelectionScreen({
     super.key,
@@ -33,8 +33,11 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
   String? startCity;
   String? destinationCity;
   bool _showValidation = false;
+  bool _isLoading = false;
 
-  void validateAndRequestRoute() {
+  Future<void> validateAndRequestRoute() async {
+    if (_isLoading) return;
+
     setState(() {
       _showValidation = true;
     });
@@ -48,9 +51,9 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
       destinationCity: destinationCity,
     );
 
-    if (widget.onRouteRequested != null) {
-      widget.onRouteRequested!(selection);
-    } else {
+    final requestRoute = widget.onRouteRequested;
+
+    if (requestRoute == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -59,6 +62,29 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
           backgroundColor: _green,
         ),
       );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await requestRoute(selection);
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Rota oluşturulamadı. Lütfen tekrar dene.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -298,21 +324,49 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
                     width: double.infinity,
                     height: 54,
                     child: FilledButton(
-                      onPressed: validateAndRequestRoute,
+                      onPressed: _isLoading ? null : validateAndRequestRoute,
                       style: FilledButton.styleFrom(
                         backgroundColor: _green,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: _green,
+                        disabledForegroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text(
-                        'Rota Oluştur',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                     
+child: _isLoading
+    ? const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          ),
+          SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'Rota hazırlanıyor...',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      )
+    : const Text(
+        'Rota Oluştur',
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+
                     ),
                   ),
                 ],
