@@ -1,5 +1,11 @@
 # Create Route
 
+## Technology stack
+
+- Mobile app: Flutter with Dart
+- Backend: NestJS with TypeScript
+- Database: MySQL
+
 ## Branch structure
 
 - `main`: release-ready code
