@@ -3,17 +3,16 @@
 ## Branch structure
 
 - `main`: release-ready code
-- `develop`: shared base for upcoming work
+- `develop`: shared base for upcoming work and integration
+- `dev1` through `dev5`: developer branches created from `develop`
 - `feature/dev1` through `feature/dev5`: developer-specific update branches
-- `feature/integration`: combines developer changes
-- `feature/testing`: tests the combined candidate
+- `feature/integration`: optional branch for combining developer changes
+- `feature/testing`: optional branch for testing a combined candidate
 
-Dev1 through Dev5 all have the general developer role and use their assigned `feature/devN` branch.
+All five developers have the same general developer role. Each developer may use the matching `devN` and `feature/devN` branches to organize their work.
 
-The pull request flow is:
+## Push, pull, and pull requests
 
-`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
+Collaborators with GitHub `Write` permission can pull and push to any unprotected branch. The repository currently has no branch protection or rulesets, so direct pushes are allowed, including to `main` and `develop`.
 
-Each developer needs GitHub `Write` permission to push to their feature branch and open pull requests. Pending invitations must be accepted before access becomes active.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch rules and pull request requirements.
+Pull requests are optional, and reviewer approval is not required. Available tests and checks are recommended before sharing changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch names and collaboration guidance.
