@@ -19,49 +19,36 @@ All five developers have the same general developer role. Each developer has a m
 | Dev4 | General developer | `dev4` | `feature/dev4` |
 | Dev5 | General developer | `dev5` | `feature/dev5` |
 
-Use the matching `feature/devN` branch for developer updates. Keep developer branches based on and synchronized with `develop`. Push directly only to your assigned `feature/devN` branch.
+Use the matching `feature/devN` branch to organize your work. Keep developer branches based on and synchronized with `develop`. To reduce conflicts, coordinate before editing the same files.
 
-## Repository permissions
+## Repository permissions and direct access
 
-- Developers need GitHub `Write` permission to push branches and open pull requests.
+- Collaborators with GitHub `Write` permission can fetch/pull and push to any unprotected branch, including `main`, `develop`, developer branches, and shared feature branches.
 - The repository owner keeps `Admin` access for repository settings.
-- Pending invitations do not grant active access. Each invitee must accept the invitation first.
+- Pending invitations do not grant active access; invitees must accept first.
+- The repository currently has no branch protection or rulesets. Direct pushes are allowed.
 
 ## Shared feature branches
 
-- `feature/integration` combines work from `feature/dev1` through `feature/dev5`.
-- `feature/testing` is used to test the combined candidate before it reaches `develop`.
-- Both shared branches are based on `develop`; update them from `develop` after a candidate is accepted.
+- `feature/integration` can combine work from `feature/dev1` through `feature/dev5`.
+- `feature/testing` can be used to test a combined candidate before it reaches `develop`.
+- These branches are optional collaboration tools based on `develop`.
 
-## Pull request requirements
+## Pull requests and reviews
 
-- Use the repository pull request template.
-- Use a clear title with a type prefix: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
-- Describe the purpose and user-visible impact, link the related issue, and list tests or manual checks performed.
-- Keep each pull request focused. Include screenshots for user-interface changes when they help reviewers.
-- Request at least one approval from a team member who did not author the pull request.
-- Resolve review conversations and address requested changes before merging.
-- Run the project's available tests, lint checks, and build. If an automated check is not configured, record the manual verification in the pull request.
-- Do not merge with unresolved conflicts or failing required checks.
+- Pull requests are optional. Developers may push changes directly to the target branch.
+- Reviewer approval and code review are not required before a pull request is merged.
+- If you open a pull request, use a clear title with a type prefix such as `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
+- Describe the purpose, link a related issue when available, and list tests or manual checks performed.
+- Running available tests, lint checks, and builds is recommended, but these checks are not currently enforced as merge requirements.
 
-## Pull request and merge flow
+## Suggested workflow
 
-1. Sync your assigned `feature/devN` branch with `develop` before starting new work.
-2. Push your changes to `feature/devN` and open a pull request with base `feature/integration`.
-3. After review and verification, squash-merge each developer pull request into `feature/integration`.
-4. When the combined work is ready, open a pull request from `feature/integration` to `feature/testing`. Merge with a merge commit, then run the full available test suite and manual checks.
-5. After the candidate passes testing, open a pull request from `feature/testing` to `develop`. Merge with a merge commit after review and checks.
-6. For a release, open a pull request from `develop` to `main`. Merge with a merge commit after review and checks.
+For work that benefits from separate integration and testing stages, use this optional path:
 
-Do not push directly to `main` or `develop`; use the pull request flow. Keep the persistent developer and shared branches for future work.
+`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-## Review responsibilities
-
-All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and any risks described in the pull request. The author is responsible for responding to comments and updating the branch.
-
-## Branch protection status
-
-These review and merge rules are the team's required workflow. GitHub is not currently enforcing branch protection for this private repository on its current plan. Until enforcement is enabled, the repository owner and reviewers must verify the requirements before merging.
+You may instead push directly to the branch where the change belongs. Keep the persistent developer and shared branches for future work.
 
 ## Branch naming
 
