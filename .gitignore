@@ -13,6 +13,16 @@
 *.keystore
 android/key.properties
 
+# Node.js
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.npm/
+
 # Flutter and Dart generated files
 .dart_tool/
 .flutter-plugins
