@@ -67,10 +67,10 @@ flutter doctor
 ```sh
 git clone https://github.com/Cerciuss/create-route.git
 cd create-route
-git switch develop
+git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
 ```
 
-Developers can create or switch to their assigned feature branch from `develop`. For shared work, use a descriptive `feature/<short-description>` branch. Push directly only to the assigned `feature/devN` branch. Pull requests to shared and primary branches require review and approval. See [Contributing](CONTRIBUTING.md) for the full branch, protection, review, and merge rules.
+Use your assigned `dev1`–`dev5` branch for current base-code work. Push base code directly to that branch; developers with GitHub `Write` permission can technically push to any unprotected branch, so coordinate before changing another developer's branch. To integrate work, open a pull request from `devN` to `develop`, then use a pull request from `develop` to `main`. Feature branches are reserved for later and are not required for current base-code work. See [Contributing](CONTRIBUTING.md) for branch protection, review, and merge rules.
 
 ## Run the mobile app
 
