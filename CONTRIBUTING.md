@@ -35,6 +35,7 @@ Do not push directly to `main` or `develop`. Use pull requests for both branches
 - Describe the purpose and user-visible impact, link the related issue, and list tests or manual checks performed.
 - Keep each pull request focused. Include screenshots for user-interface changes when they help reviewers.
 - Request at least one approval from a team member who did not author the pull request.
+- The latest push to the pull request must also be approved by someone other than its author.
 - Resolve review conversations and address requested changes before merging.
 - Run the available tests, lint checks, and build. If an automated check is not configured, record manual verification in the pull request.
 - Do not merge with unresolved conflicts or failing required checks.
