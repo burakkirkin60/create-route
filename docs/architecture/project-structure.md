@@ -1,6 +1,6 @@
 # Project Structure and Naming
 
-Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL local development configuration live in this repository, with separate application roots and dependency manifests.
+Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL local development configuration live in this repository, with separate application roots and dependency manifests. Shared coding and secret-handling guidance lives in `docs/engineering/`.
 
 ## Layout
 
@@ -39,6 +39,7 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 │           └── README.md
 ├── docs/
 │   ├── architecture/
+│   ├── engineering/
 │   └── superpowers/
 ├── .editorconfig
 ├── .gitignore
