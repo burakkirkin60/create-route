@@ -7,7 +7,7 @@
 - `dev1` through `dev5`: current developer branches for base-code work
 - `feature/dev1` through `feature/dev5`, `feature/integration`, and `feature/testing`: reserved for future feature work; they are not required for the current base-code setup
 
-All five developers have the same general developer role. Each developer pushes base code to their assigned `devN` branch. Direct pushes are limited to the assigned developer branch.
+All five developers have the same general developer role. Each developer should use their assigned `devN` branch for base code. GitHub `Write` access technically allows pushing to any unprotected branch, so coordinate before changing another developer's branch.
 
 ## Pull request and merge flow
 
