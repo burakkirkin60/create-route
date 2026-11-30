@@ -70,7 +70,7 @@ cd create-route
 git switch develop
 ```
 
-Developers can create or switch to their assigned feature branch from `develop`. For shared work, use a descriptive `feature/<short-description>` branch. Collaborators with `Write` permission can push and pull directly; pull requests and reviews are optional. See [Contributing](CONTRIBUTING.md) for branch guidance.
+Developers can create or switch to their assigned feature branch from `develop`. For shared work, use a descriptive `feature/<short-description>` branch. Push directly only to the assigned `feature/devN` branch. Pull requests to shared and primary branches require review and approval. See [Contributing](CONTRIBUTING.md) for the full branch, protection, review, and merge rules.
 
 ## Run the mobile app
 
@@ -121,5 +121,5 @@ Use an approved secret store for shared or production credentials. Never commit 
 - [Mobile setup](apps/mobile/README.md)
 - [API and MySQL setup](apps/api/README.md)
 - [Project structure and naming](docs/architecture/project-structure.md)
-- [Contributing, branches, and optional pull requests](CONTRIBUTING.md)
+- [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)
 - [Pull request template](.github/pull_request_template.md)
