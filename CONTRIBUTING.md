@@ -9,17 +9,17 @@
 
 Git branches are refs, not folders. The `dev1` through `dev5` branches are separate branches created from `develop`.
 
-All five developers have the same general developer role. Each developer has a matching pair of branches:
+All five developers have the same general developer role. Use the assigned `devN` branch for current base-code work:
 
-| Developer | Role | Developer branch | Update branch |
-| --- | --- | --- | --- |
-| Dev1 | General developer | `dev1` | `feature/dev1` |
-| Dev2 | General developer | `dev2` | `feature/dev2` |
-| Dev3 | General developer | `dev3` | `feature/dev3` |
-| Dev4 | General developer | `dev4` | `feature/dev4` |
-| Dev5 | General developer | `dev5` | `feature/dev5` |
+| Developer | Role | Working branch |
+| --- | --- | --- |
+| Dev1 | General developer | `dev1` |
+| Dev2 | General developer | `dev2` |
+| Dev3 | General developer | `dev3` |
+| Dev4 | General developer | `dev4` |
+| Dev5 | General developer | `dev5` |
 
-Use the matching `feature/devN` branch for developer updates. Keep developer branches based on and synchronized with `develop`. Push directly only to your assigned `feature/devN` branch.
+Upload base code directly to your assigned `devN` branch. Keep it based on and synchronized with `develop`. Do not push directly to `develop` or `main`.
 
 ## Repository permissions
 
@@ -27,11 +27,9 @@ Use the matching `feature/devN` branch for developer updates. Keep developer bra
 - The repository owner keeps `Admin` access for repository settings.
 - Pending invitations do not grant active access. Each invitee must accept the invitation first.
 
-## Shared feature branches
+## Feature branches
 
-- `feature/integration` combines work from `feature/dev1` through `feature/dev5`.
-- `feature/testing` is used to test the combined candidate before it reaches `develop`.
-- Both shared branches are based on `develop`; update them from `develop` after a candidate is accepted.
+Feature branches are not required for the current base-code work. The existing `feature/dev1` through `feature/dev5`, `feature/integration`, and `feature/testing` branches are reserved for a later feature integration and testing workflow.
 
 ## Pull request requirements
 
@@ -46,14 +44,13 @@ Use the matching `feature/devN` branch for developer updates. Keep developer bra
 
 ## Pull request and merge flow
 
-1. Sync your assigned `feature/devN` branch with `develop` before starting new work.
-2. Push your changes to `feature/devN` and open a pull request with base `feature/integration`.
-3. After review and verification, squash-merge each developer pull request into `feature/integration`.
-4. When the combined work is ready, open a pull request from `feature/integration` to `feature/testing`. Merge with a merge commit, then run the full available test suite and manual checks.
-5. After the candidate passes testing, open a pull request from `feature/testing` to `develop`. Merge with a merge commit after review and checks.
-6. For a release, open a pull request from `develop` to `main`. Merge with a merge commit after review and checks.
+1. Sync your assigned `devN` branch with `develop` before starting base-code work.
+2. Push base code to your assigned `devN` branch.
+3. When your changes are ready to join the shared codebase, open a pull request from `devN` to `develop`.
+4. After review and verification, merge the pull request into `develop`.
+5. For a release, open a pull request from `develop` to `main` and merge after review and checks.
 
-Do not push directly to `main` or `develop`; use the pull request flow. Keep the persistent developer and shared branches for future work.
+Do not push directly to `develop` or `main`; use the pull request flow. Feature integration and testing branches can be used later when the team begins that work.
 
 ## Review responsibilities
 
@@ -68,16 +65,16 @@ The active repository ruleset `Protect main, develop, integration, and testing` 
 - `feature/integration`
 - `feature/testing`
 
-The ruleset requires pull requests, at least one approval, approval of the latest reviewable push by someone other than its author, dismissal of stale approvals after new commits, and resolution of review conversations. It blocks force pushes and branch deletion. Developer branches remain available for direct pushes. Automated status checks are not required by the ruleset; run available project checks and record any manual verification in the pull request.
+The ruleset requires pull requests, at least one approval, approval of the latest reviewable push by someone other than its author, dismissal of stale approvals after new commits, and resolution of review conversations. It blocks force pushes and branch deletion. The `dev1` through `dev5` branches remain available for direct base-code pushes. Automated status checks are not required by the ruleset; run available project checks and record any manual verification in the pull request.
 
 ## Branch naming
 
 Use lowercase names:
 
-- `dev1` through `dev5` for developer branches
-- `feature/dev1` through `feature/dev5` for developer updates
-- `feature/integration` for combined work
-- `feature/testing` for the test candidate
+- `dev1` through `dev5` for current developer base-code branches
+- `feature/dev1` through `feature/dev5` for future developer feature work
+- `feature/integration` for future combined feature work
+- `feature/testing` for future feature testing
 - `bugfix/<issue-id>-<short-description>` for isolated bug fixes
 - `chore/<short-description>` for maintenance
 
