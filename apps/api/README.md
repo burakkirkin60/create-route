@@ -59,3 +59,5 @@ The sample values are for local development only. Replace them locally as needed
 - Keep secrets out of source files and pull requests.
 
 The health endpoint is only a starter. Add product routes and database schema after their requirements are agreed.
+
+See [Coding Standards and Dependency Management](../../docs/engineering/coding-standards.md) and [Secrets Management](../../docs/engineering/secrets-management.md) for repository-wide guidance.
