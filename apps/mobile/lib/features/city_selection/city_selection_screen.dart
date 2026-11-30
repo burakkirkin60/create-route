@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'turkey_cities.dart';
+import 'city_validation.dart';
 import '../splash/splash_screen.dart';
 
 const _green = Color(0xFF234638);
@@ -16,8 +17,13 @@ class RouteCitySelection {
 
 class CitySelectionScreen extends StatefulWidget {
   final ValueChanged<RouteCitySelection>? onSelectionChanged;
+  final ValueChanged<RouteCitySelection>? onRouteRequested;
 
-  const CitySelectionScreen({super.key, this.onSelectionChanged});
+  const CitySelectionScreen({
+    super.key,
+    this.onSelectionChanged,
+    this.onRouteRequested,
+  });
 
   @override
   State<CitySelectionScreen> createState() => _CitySelectionScreenState();
@@ -26,6 +32,35 @@ class CitySelectionScreen extends StatefulWidget {
 class _CitySelectionScreenState extends State<CitySelectionScreen> {
   String? startCity;
   String? destinationCity;
+  bool _showValidation = false;
+
+  void validateAndRequestRoute() {
+    setState(() {
+      _showValidation = true;
+    });
+
+    final error = validateCitySelection(startCity, destinationCity);
+
+    if (error != null) return;
+
+    final selection = RouteCitySelection(
+      startCity: startCity,
+      destinationCity: destinationCity,
+    );
+
+    if (widget.onRouteRequested != null) {
+      widget.onRouteRequested!(selection);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Şehir seçimi geçerli. Rota servisi henüz bağlı değil.',
+          ),
+          backgroundColor: _green,
+        ),
+      );
+    }
+  }
 
   Future<void> selectCity(bool isStart) async {
     final selectedCity = await showModalBottomSheet<String>(
@@ -70,6 +105,23 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
     );
   }
 
+  void clearCity(bool isStart) {
+    setState(() {
+      if (isStart) {
+        startCity = null;
+      } else {
+        destinationCity = null;
+      }
+    });
+
+    widget.onSelectionChanged?.call(
+      RouteCitySelection(
+        startCity: startCity,
+        destinationCity: destinationCity,
+      ),
+    );
+  }
+
   Widget cityField({
     required String label,
     required String placeholder,
@@ -77,6 +129,7 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
     required IconData icon,
     required Color iconColor,
     required VoidCallback onTap,
+    required VoidCallback onClear,
   }) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -93,13 +146,21 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
           ),
         ),
       ),
-      trailing: const Icon(Icons.chevron_right, color: _green),
+      trailing: city == null
+          ? const Icon(Icons.chevron_right, color: _green)
+          : IconButton(
+              icon: const Icon(Icons.close, color: _muted, size: 20),
+              tooltip: '$label seçimini temizle',
+              onPressed: onClear,
+            ),
       onTap: onTap,
     );
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    final validationError = validateCitySelection(startCity, destinationCity);
     return Scaffold(
       backgroundColor: _cream,
       body: SafeArea(
@@ -175,6 +236,7 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
                           icon: Icons.radio_button_checked,
                           iconColor: _orange,
                           onTap: () => selectCity(true),
+                          onClear: () => clearCity(true),
                         ),
 
                         const Divider(
@@ -191,21 +253,55 @@ class _CitySelectionScreenState extends State<CitySelectionScreen> {
                           icon: Icons.location_on_outlined,
                           iconColor: _green,
                           onTap: () => selectCity(false),
+                          onClear: () => clearCity(false),
                         ),
                       ],
                     ),
                   ),
 
+                  if (validationError != null &&
+                      (_showValidation ||
+                          (startCity != null && startCity == destinationCity)))
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 16),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF9E8E3),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE7C4BC)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            color: Color(0xFFA63E32),
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              validationError,
+                              style: const TextStyle(
+                                color: Color(0xFFA63E32),
+                                fontSize: 14,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 28),
 
                   SizedBox(
                     width: double.infinity,
                     height: 54,
                     child: FilledButton(
-                      onPressed: null,
+                      onPressed: validateAndRequestRoute,
                       style: FilledButton.styleFrom(
-                        disabledBackgroundColor: const Color(0xFFA4B4A7),
-                        disabledForegroundColor: Colors.white,
+                        backgroundColor: _green,
+                        foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
