@@ -20,7 +20,7 @@ docker compose ps
 On macOS/Linux, use `cp .env.example .env` for the first command. Wait until the MySQL service is healthy, then install dependencies and run the API:
 
 ```sh
-npm install
+npm ci
 npm run start:dev
 ```
 
