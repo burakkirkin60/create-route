@@ -3,63 +3,61 @@
 ## Primary branches
 
 - `main` contains release-ready code.
-- `develop` is the shared base branch for upcoming work and releases.
+- `develop` is the shared base branch for upcoming work and integration.
 
-GitHub branches are refs, not folders. A branch named `develop` cannot have branches named `develop/dev1` beneath it. Developer branches are created from `develop` and use the `feature/devN` names below.
+## Developer branches and roles
 
-## Developer roles and branches
+Git branches are refs, not folders. The `dev1` through `dev5` branches are separate branches created from `develop`.
 
-All five developers have the same general developer role. Each uses the assigned branch:
+All five developers have the same general developer role. Each developer has a matching pair of branches:
 
-| Developer | Role | Assigned branch |
-| --- | --- | --- |
-| Dev1 | General developer | `feature/dev1` |
-| Dev2 | General developer | `feature/dev2` |
-| Dev3 | General developer | `feature/dev3` |
-| Dev4 | General developer | `feature/dev4` |
-| Dev5 | Combining developer | `feature/dev5` |
+| Developer | Role | Developer branch | Update branch |
+| --- | --- | --- | --- |
+| Dev1 | General developer | `dev1` | `feature/dev1` |
+| Dev2 | General developer | `dev2` | `feature/dev2` |
+| Dev3 | General developer | `dev3` | `feature/dev3` |
+| Dev4 | General developer | `dev4` | `feature/dev4` |
+| Dev5 | General developer | `dev5` | `feature/dev5` |
 
-Use the assigned `feature/devN` branch for that developer's new updates. Create all developer branches from `develop`.
+Use the matching `feature/devN` branch to organize your work. Keep developer branches based on and synchronized with `develop`. To reduce conflicts, coordinate before editing the same files.
 
-For work shared by multiple developers or not assigned to one developer, create a descriptive `feature/<short-description>` branch from `develop`. For example, shared repository setup may use `feature/project-structure`.
+## Repository permissions and direct access
 
-## Repository permissions
-
-- Developers need the GitHub `Write` permission to push to their feature branches and open pull requests.
+- Collaborators with GitHub `Write` permission can fetch/pull and push to any unprotected branch, including `main`, `develop`, developer branches, and shared feature branches.
 - The repository owner keeps `Admin` access for repository settings.
-- A pending invitation does not grant active repository access. Each invitee must accept the invitation first.
+- Pending invitations do not grant active access; invitees must accept first.
+- The repository currently has no branch protection or rulesets. Direct pushes are allowed.
 
 ## Shared feature branches
 
-- `feature/integration` combines work from developer and shared feature branches.
-- `feature/testing` is used to test the combined candidate before it reaches `develop`.
+- `feature/integration` can combine work from `feature/dev1` through `feature/dev5`.
+- `feature/testing` can be used to test a combined candidate before it reaches `develop`.
+- These branches are optional collaboration tools based on `develop`.
 
-These shared branches are also based on `develop`.
+## Pull requests and reviews
 
-## Pull request workflow
+- Pull requests are optional. Developers may push changes directly to the target branch.
+- Reviewer approval and code review are not required before a pull request is merged.
+- If you open a pull request, use a clear title with a type prefix such as `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
+- Describe the purpose, link a related issue when available, and list tests or manual checks performed.
+- Running available tests, lint checks, and builds is recommended, but these checks are not currently enforced as merge requirements.
 
-1. Update your assigned `feature/devN` branch from `develop` before starting new work. Shared work branches should also start from `develop`.
-2. Commit and push updates to the relevant feature branch.
-3. Open a pull request from `feature/devN` or `feature/<short-description>` to `feature/integration`. Link the related issue and describe the change.
-4. When the combined changes are ready, open a pull request from `feature/integration` to `feature/testing`. Run available automated and manual checks.
-5. After the candidate passes testing, open a pull request from `feature/testing` to `develop`.
-6. Request at least one approval from a team member who did not author each pull request. Resolve review conversations and ensure required checks pass, when configured.
-7. Keep the developer and shared branches for future work. Sync them from `develop` after each accepted candidate.
+## Suggested workflow
 
-Do not push directly to `main` or `develop`; use pull requests.
+For work that benefits from separate integration and testing stages, use this optional path:
 
-## Releasing
+`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-When `develop` is ready for release, open a pull request from `develop` to `main`. Apply the same review and check requirements. Use a merge commit so the release integration point remains visible in the history.
+You may instead push directly to the branch where the change belongs. Keep the persistent developer and shared branches for future work.
 
 ## Branch naming
 
 Use lowercase names:
 
+- `dev1` through `dev5` for developer branches
 - `feature/dev1` through `feature/dev5` for developer updates
 - `feature/integration` for combined work
 - `feature/testing` for the test candidate
-- `feature/<short-description>` for shared or unassigned work
 - `bugfix/<issue-id>-<short-description>` for isolated bug fixes
 - `chore/<short-description>` for maintenance
 
