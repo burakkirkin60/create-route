@@ -6,20 +6,14 @@
 - Backend: NestJS with TypeScript
 - Database: MySQL
 
-## Branch structure
+## Branches and access
 
 - `main`: release-ready code
-- `develop`: shared base for upcoming work and integration
-- `dev1` through `dev5`: assigned developer branches based on `develop`
+- `develop`: shared integration branch
+- `dev1` through `dev5`: assigned developer branches
 
-All five developers have the same general developer role. Each developer uses their assigned `devN` branch for all work. GitHub `Write` access technically allows pushing to any unprotected branch, so coordinate before changing another developer's branch.
+Team members with GitHub `Write` access can pull and push to all branches, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing shared branches.
 
-## Pull request and merge flow
+The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed. Pull requests and reviews are optional team practices, not GitHub requirements. The current workflow does not use `feature/*` branches.
 
-`devN` → `develop` → `main`
-
-Push changes to your assigned `devN` branch, then open a pull request to `develop`. For a release, open a pull request from `develop` to `main`. Do not create `feature/*` branches or push directly to `develop` or `main`.
-
-Each pull request requires at least one approval from a developer other than its author. The latest push must also receive approval from someone other than its author. Resolve review conversations before merging. Run relevant tests and checks, and report the results in the pull request.
-
-The active GitHub ruleset protects `main` and `develop`, requires pull requests and independent approval, and blocks force pushes and branch deletion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+GitHub blocks branch deletion and force pushes on `main` and `develop`, but permits normal direct pushes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow and optional review guidance.
