@@ -27,8 +27,11 @@ The repository contains the Flutter mobile client, a NestJS API written in TypeS
 │       ├── docker-compose.yml  # Local MySQL
 │       └── package.json
 ├── docs/
-│   └── architecture/
-│       └── project-structure.md
+│   ├── architecture/
+│   │   └── project-structure.md
+│   └── engineering/
+│       ├── coding-standards.md
+│       └── secrets-management.md
 ├── .github/
 │   └── pull_request_template.md
 ├── .gitignore
@@ -121,5 +124,7 @@ Use an approved secret store for shared or production credentials. Never commit 
 - [Mobile setup](apps/mobile/README.md)
 - [API and MySQL setup](apps/api/README.md)
 - [Project structure and naming](docs/architecture/project-structure.md)
+- [Coding standards and dependency management](docs/engineering/coding-standards.md)
+- [Secrets management](docs/engineering/secrets-management.md)
 - [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)
 - [Pull request template](.github/pull_request_template.md)
