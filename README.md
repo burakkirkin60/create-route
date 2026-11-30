@@ -1,8 +1,8 @@
 # Create Route
 
-Create Route is a Flutter mobile application for planning road trips between cities in Türkiye. The planned experience lets users choose an origin and destination, view the route on a map, discover historic and tourist places near the route, and add one place as a waypoint while seeing the updated driving time and distance.
+Create Route is a Flutter mobile application for planning road trips between cities in Türkiye. Users can choose an origin and destination, view the route on a map, discover historic and tourist places along the route, and add one place as a waypoint while seeing the updated driving time and distance.
 
-The repository also contains a small Dart API starter. The map, routing, and places providers are still under review; no third-party provider keys are required by the current starter.
+The repository contains the Flutter mobile client, a NestJS API written in TypeScript, and a MySQL database for application data. Map, routing, and places providers are still under review; provider-specific API keys have not been selected.
 
 ## Repository structure
 
@@ -17,8 +17,15 @@ The repository also contains a small Dart API starter. The map, routing, and pla
 │   │   │   └── features/
 │   │   ├── test/
 │   │   └── integration_test/
-│   └── api/                    # Dart API starter using Shelf
-│       └── bin/server.dart
+│   └── api/                    # NestJS API written in TypeScript
+│       ├── src/
+│       │   ├── database/
+│       │   ├── app.module.ts
+│       │   ├── health.controller.ts
+│       │   └── main.ts
+│       ├── .env.example
+│       ├── docker-compose.yml  # Local MySQL
+│       └── package.json
 ├── docs/
 │   └── architecture/
 │       └── project-structure.md
@@ -36,11 +43,12 @@ See [Project Structure and Naming](docs/architecture/project-structure.md) for t
 
 - Git
 - Flutter SDK on the stable channel. The mobile package requires Dart SDK `>=3.3.0 <4.0.0`.
-- Dart SDK `>=3.9.0` to run the API package.
+- Node.js on an active LTS release and npm for the NestJS API. See the [NestJS prerequisites](https://docs.nestjs.com/first-steps#prerequisites).
+- Docker Desktop or Docker Engine with Compose for the local MySQL database.
 - Android Studio and Android SDK/emulator for Android development.
 - macOS and Xcode for iOS development.
 
-Install Flutter using the [official Flutter guide](https://docs.flutter.dev/install). See the official [Android setup](https://docs.flutter.dev/platform-integration/android/setup) or [iOS setup](https://docs.flutter.dev/platform-integration/ios/setup) for the platform you plan to target. The Flutter SDK includes Dart; check the Dart version used by your command line before running the API.
+Install Flutter using the [official Flutter guide](https://docs.flutter.dev/install). See the official [Android setup](https://docs.flutter.dev/platform-integration/android/setup) or [iOS setup](https://docs.flutter.dev/platform-integration/ios/setup) for the platform you plan to target.
 
 Verify the tools:
 
@@ -48,6 +56,9 @@ Verify the tools:
 git --version
 flutter --version
 dart --version
+node --version
+npm --version
+docker compose version
 flutter doctor
 ```
 
@@ -75,59 +86,40 @@ flutter run
 
 Run `flutter run` with a connected device or emulator after the native platform setup is complete.
 
-## Run the Dart API
+## Run the API and MySQL
 
-The API package uses Shelf and currently provides a starter health endpoint. From the repository root:
-
-```sh
-cd apps/api
-dart pub get
-dart run bin/server.dart
-```
-
-The server listens on `127.0.0.1:8080` by default. Check it at:
-
-```text
-http://127.0.0.1:8080/health
-```
-
-Optional non-secret settings:
-
-- `HOST`: bind address; defaults to `127.0.0.1`.
-- `PORT`: port number; defaults to `8080`.
-
-For PowerShell:
+The API is in `apps/api`. It connects to MySQL using the local settings in `apps/api/.env`. From the repository root:
 
 ```powershell
-$env:HOST = "127.0.0.1"
-$env:PORT = "8080"
-dart run bin/server.dart
+cd apps/api
+Copy-Item .env.example .env
+docker compose up -d mysql
+npm install
+npm run start:dev
 ```
 
-For macOS/Linux shells:
+On macOS/Linux, use `cp .env.example .env` instead of `Copy-Item`. Wait until `docker compose ps` reports the MySQL service as healthy before starting the API.
 
-```sh
-HOST=127.0.0.1 PORT=8080 dart run bin/server.dart
-```
+The API listens at `http://127.0.0.1:3000`; check its database-backed health endpoint at `http://127.0.0.1:3000/health`. The committed sample database credentials are for local development only. Change them in your ignored `.env` file for your machine; never use them in a shared or production environment.
 
 See the [API setup guide](apps/api/README.md) for more details.
 
 ## Configuration and secrets
 
-The current starter does not need third-party API keys. The provider selection for maps, route calculation, and places is still pending team/Product Owner decisions, so provider-specific environment variable names have not been defined.
+Map, routing, and places providers have not been selected, so no third-party API key names are defined yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings. Copy it to `apps/api/.env`; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
 
-The API's `HOST` and `PORT` settings are optional and are not secrets. Keep future credentials in local or platform-approved secret storage. The repository's `.gitignore` excludes local `.env` files and allows sanitized `.env.example` templates. Never commit real API keys, signing keys, or production credentials, and never add them to this README.
+Use an approved secret store for shared or production credentials. Never commit real API keys, database passwords, signing keys, or production credentials.
 
 ## Dependencies
 
-- Mobile dependencies are managed in `apps/mobile/pubspec.yaml` with Flutter's `pub` tooling.
-- API dependencies are managed in `apps/api/pubspec.yaml` with Dart's `pub` tooling.
-- Add packages only for a concrete requirement, review their platform support and license, and keep each application's `pubspec.lock` committed for consistent installs.
+- Mobile dependencies are managed in `apps/mobile/pubspec.yaml` with Flutter's `pub` tooling. Commit `pubspec.lock`.
+- API dependencies are managed in `apps/api/package.json` with npm. Commit the generated `apps/api/package-lock.json`.
+- Add packages only for a concrete requirement, review their platform support and license, and describe meaningful additions in the pull request.
 
 ## Project documentation
 
 - [Mobile setup](apps/mobile/README.md)
-- [API setup](apps/api/README.md)
+- [API and MySQL setup](apps/api/README.md)
 - [Project structure and naming](docs/architecture/project-structure.md)
 - [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)
 - [Pull request template](.github/pull_request_template.md)

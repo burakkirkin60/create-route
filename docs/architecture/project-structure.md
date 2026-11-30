@@ -1,6 +1,6 @@
 # Project Structure and Naming
 
-Create Route is a monorepo: the Flutter mobile client and Dart API live in this repository, with separate application roots and dependency manifests.
+Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL local development configuration live in this repository, with separate application roots and dependency manifests.
 
 ## Layout
 
@@ -8,11 +8,19 @@ Create Route is a monorepo: the Flutter mobile client and Dart API live in this 
 .
 ├── apps/
 │   ├── api/
-│   │   ├── analysis_options.yaml
-│   │   ├── bin/
-│   │   │   └── server.dart
-│   │   ├── pubspec.yaml
-│   │   └── README.md
+│   │   ├── src/
+│   │   │   ├── database/
+│   │   │   │   ├── database.module.ts
+│   │   │   │   └── database.service.ts
+│   │   │   ├── app.module.ts
+│   │   │   ├── health.controller.ts
+│   │   │   └── main.ts
+│   │   ├── .env.example
+│   │   ├── docker-compose.yml
+│   │   ├── nest-cli.json
+│   │   ├── package.json
+│   │   ├── package-lock.json
+│   │   └── tsconfig.json
 │   └── mobile/
 │       ├── analysis_options.yaml
 │       ├── integration_test/
@@ -38,7 +46,7 @@ Create Route is a monorepo: the Flutter mobile client and Dart API live in this 
 └── README.md
 ```
 
-Flutter native platform folders (`android/` and `ios/`) are generated with the Flutter SDK after the team agrees on application identifiers. The backend uses Dart with Shelf for HTTP handling; its database and deployment choices remain open.
+Flutter native platform folders (`android/` and `ios/`) are generated with the Flutter SDK after the team agrees on application identifiers. The backend uses NestJS and TypeScript; MySQL is the selected database. The API currently includes a database-backed health endpoint.
 
 ## Mobile organization
 
@@ -55,23 +63,26 @@ Do not add empty architecture layers to every feature. Add files and subfolders 
 
 ## API organization
 
-- Start the server from `apps/api/bin/server.dart`.
-- Add reusable API code under `apps/api/lib/` when more than one entry point or feature needs it.
-- Keep HTTP handling and middleware based on Shelf within the API application.
-- Keep the API's package manifest, analyzer settings, and lockfile under `apps/api/`.
+- Bootstrap the NestJS application from `apps/api/src/main.ts`.
+- Keep root application wiring in `src/app.module.ts`.
+- Add each API capability under a feature directory in `src/`, with its controller, service, and module where needed.
+- Keep the MySQL connection in `src/database/`. The starter uses `mysql2` directly for a connection check; ORM, migrations, and the product schema remain to be agreed.
+- Keep the API manifest, Nest CLI and TypeScript configuration, local Compose file, and lockfile under `apps/api/`.
 
 ## Naming
 
-- Use lowercase `snake_case` for directories, Dart filenames, and asset filenames.
-- Use `UpperCamelCase` for Dart types.
-- Use `lowerCamelCase` for variables, functions, and constants.
+- Use lowercase `snake_case` for Flutter directories, Dart filenames, and asset filenames.
+- Use `UpperCamelCase` for Dart types and `lowerCamelCase` for Dart variables, functions, and constants.
 - Name Dart tests `<source_name>_test.dart` and mirror the source path.
-- Use the same Dart naming rules in both `apps/mobile/` and `apps/api/`.
+- Use kebab-case for TypeScript filenames and Nest feature directories.
+- Use `PascalCase` for TypeScript classes and `camelCase` for variables, functions, and methods.
+- Name TypeScript unit tests `<source_name>.spec.ts` and mirror the source path.
 
 ## Dependencies and configuration
 
-- Keep Flutter/Dart dependencies in `apps/mobile/pubspec.yaml`; commit the generated `apps/mobile/pubspec.lock` for this application.
-- Keep backend dependencies in `apps/api/pubspec.yaml`; commit the generated `apps/api/pubspec.lock` for this application.
+- Keep Flutter/Dart dependencies in `apps/mobile/pubspec.yaml`; commit the generated `apps/mobile/pubspec.lock`.
+- Keep NestJS and database-driver dependencies in `apps/api/package.json`; commit the generated `apps/api/package-lock.json`.
 - Prefer the platform SDK and existing dependencies before adding a package. Add a package only for a concrete need and explain meaningful additions in the pull request.
-- Keep local credentials in ignored environment or platform-local files. Commit sanitized `.env.example` templates only; never commit real API keys, signing keys, or production credentials.
-- Shared formatting defaults belong in the root `.editorconfig`; app-specific analyzer rules belong in each application's `analysis_options.yaml`.
+- Copy `apps/api/.env.example` to the ignored `apps/api/.env` for local database settings. Commit sanitized example files only.
+- Keep real credentials in an approved secret store. Never commit real API keys, database passwords, signing keys, or production credentials.
+- Shared formatting defaults belong in the root `.editorconfig`; app-specific configuration belongs with each application.
