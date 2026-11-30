@@ -4,7 +4,7 @@
 
 ## Related issue
 
-<!-- Link the Jira or GitHub issue. -->
+<!-- Link the Jira or GitHub issue, if applicable. -->
 
 ## Change type
 
@@ -15,13 +15,9 @@
 
 ## Validation
 
-- [ ] Tests, lint, and build checks passed where available.
-- [ ] If automated checks are unavailable, manual verification is described above.
+- [ ] Tests, lint, and build checks run where available.
+- [ ] If automated checks are unavailable, describe any manual verification.
 - [ ] No secrets or credentials are included.
 - [ ] User-interface changes include screenshots when useful.
 
-## Maintainer merge checklist
-
-- [ ] At least one reviewer other than the author approved this pull request.
-- [ ] Review conversations are resolved.
-- [ ] The pull request targets the correct branch for the documented workflow.
+<!-- Pull requests are optional. Reviewer approval is not required. -->
