@@ -15,6 +15,6 @@ All five developers have the same general developer role. Each developer uses th
 
 `feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
+Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, approval of the latest reviewable push by someone other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
 
-GitHub branch protection should be enabled for `main`, `develop`, `feature/integration`, and `feature/testing`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+An active GitHub ruleset protects `main`, `develop`, `feature/integration`, and `feature/testing`. It blocks force pushes and branch deletion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
