@@ -73,7 +73,7 @@ cd create-route
 git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
 ```
 
-Use your assigned `dev1`–`dev5` branch for base-code work and push updates there. Open a pull request from `devN` to `develop`; release changes flow from `develop` to `main` through a pull request. See [Contributing](CONTRIBUTING.md) for branch protection, review, and merge rules.
+Each developer works on their assigned `dev1`–`dev5` branch and pushes changes there. The flow is `devN` → `develop` → `main`: open a pull request from your branch to `develop`, then a pull request from `develop` to `main` for a release. Do not create `feature/*` branches; use your assigned developer branch for all work. `main` and `develop` are protected. See [Contributing](CONTRIBUTING.md) for review and merge rules.
 
 ## Run the mobile app
 
