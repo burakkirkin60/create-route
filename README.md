@@ -1,20 +1,130 @@
 # Create Route
 
-## Branch structure
+Create Route is a Flutter mobile application for planning road trips between cities in Türkiye. Users can choose an origin and destination, view the route on a map, discover historic and tourist places along the route, and add one place as a waypoint while seeing the updated driving time and distance.
 
-- `main`: release-ready code
-- `develop`: shared base for upcoming work and integration
-- `dev1` through `dev5`: developer branches created from `develop`
-- `feature/dev1` through `feature/dev5`: developer-specific update branches
-- `feature/integration`: combines developer changes
-- `feature/testing`: tests the combined candidate
+The repository contains the Flutter mobile client, a NestJS API written in TypeScript, and a MySQL database for application data. Map, routing, and places providers are still under review; provider-specific API keys have not been selected.
 
-All five developers have the same general developer role. Each developer uses the matching `feature/devN` branch for their changes. Direct pushes are limited to the assigned developer branch.
+## Repository structure
 
-## Pull request and merge flow
+```text
+.
+├── apps/
+│   ├── mobile/                 # Flutter mobile app written in Dart
+│   │   ├── assets/
+│   │   ├── lib/
+│   │   │   ├── app/
+│   │   │   ├── core/
+│   │   │   └── features/
+│   │   ├── test/
+│   │   └── integration_test/
+│   └── api/                    # NestJS API written in TypeScript
+│       ├── src/
+│       │   ├── database/
+│       │   ├── app.module.ts
+│       │   ├── health.controller.ts
+│       │   └── main.ts
+│       ├── .env.example
+│       ├── docker-compose.yml  # Local MySQL
+│       └── package.json
+├── docs/
+│   ├── architecture/
+│   │   └── project-structure.md
+│   └── engineering/
+│       ├── coding-standards.md
+│       └── secrets-management.md
+├── .github/
+│   └── pull_request_template.md
+├── .gitignore
+├── .editorconfig
+├── CONTRIBUTING.md
+└── README.md
+```
 
-`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
+See [Project Structure and Naming](docs/architecture/project-structure.md) for the full layout and conventions.
 
-Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
+## Prerequisites
 
-GitHub branch protection should be enabled for `main`, `develop`, `feature/integration`, and `feature/testing`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+- Git
+- Flutter SDK on the stable channel. The mobile package requires Dart SDK `>=3.3.0 <4.0.0`.
+- Node.js on an active LTS release and npm for the NestJS API. See the [NestJS prerequisites](https://docs.nestjs.com/first-steps#prerequisites).
+- Docker Desktop or Docker Engine with Compose for the local MySQL database.
+- Android Studio and Android SDK/emulator for Android development.
+- macOS and Xcode for iOS development.
+
+Install Flutter using the [official Flutter guide](https://docs.flutter.dev/install). See the official [Android setup](https://docs.flutter.dev/platform-integration/android/setup) or [iOS setup](https://docs.flutter.dev/platform-integration/ios/setup) for the platform you plan to target.
+
+Verify the tools:
+
+```sh
+git --version
+flutter --version
+dart --version
+node --version
+npm --version
+docker compose version
+flutter doctor
+```
+
+## Get the code
+
+```sh
+git clone https://github.com/Cerciuss/create-route.git
+cd create-route
+git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
+```
+
+Team members with GitHub `Write` access can pull and push to every branch, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing a shared branch. The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed; pull requests and reviews are optional team practices. The current workflow does not use `feature/*` branches. GitHub blocks branch deletion and force pushes on `main` and `develop`, but permits normal direct pushes. See [Contributing](CONTRIBUTING.md) for details.
+
+## Run the mobile app
+
+The Flutter package is in `apps/mobile`. Android and iOS native project folders are not committed yet; the team must agree on the application identifiers before generating them. Follow the [mobile setup guide](apps/mobile/README.md) for first-time platform setup.
+
+From the repository root:
+
+```sh
+cd apps/mobile
+flutter pub get
+flutter run
+```
+
+Run `flutter run` with a connected device or emulator after the native platform setup is complete.
+
+## Run the API and MySQL
+
+The API is in `apps/api`. It connects to MySQL using the local settings in `apps/api/.env`. From the repository root:
+
+```powershell
+cd apps/api
+Copy-Item .env.example .env
+docker compose up -d mysql
+npm ci
+npm run start:dev
+```
+
+On macOS/Linux, use `cp .env.example .env` instead of `Copy-Item`. Wait until `docker compose ps` reports the MySQL service as healthy before starting the API.
+
+The API listens at `http://127.0.0.1:3000`; check its database-backed health endpoint at `http://127.0.0.1:3000/health`. The committed sample database credentials are for local development only. Change them in your ignored `.env` file for your machine; never use them in a shared or production environment.
+
+See the [API setup guide](apps/api/README.md) for more details.
+
+## Configuration and secrets
+
+Map, routing, and places providers have not been selected, so no third-party API key names are defined yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings. Copy it to `apps/api/.env`; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
+
+Use an approved secret store for shared or production credentials. Never commit real API keys, database passwords, signing keys, or production credentials.
+
+## Dependencies
+
+- Mobile dependencies are managed in `apps/mobile/pubspec.yaml` with Flutter's `pub` tooling. Commit `pubspec.lock`.
+- API dependencies are managed in `apps/api/package.json` with npm. Commit the generated `apps/api/package-lock.json`.
+- Add packages only for a concrete requirement, review their platform support and license, and describe meaningful additions in the pull request.
+
+## Project documentation
+
+- [Mobile setup](apps/mobile/README.md)
+- [API and MySQL setup](apps/api/README.md)
+- [Project structure and naming](docs/architecture/project-structure.md)
+- [Coding standards and dependency management](docs/engineering/coding-standards.md)
+- [Secrets management](docs/engineering/secrets-management.md)
+- [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)
+- [Pull request template](.github/pull_request_template.md)
