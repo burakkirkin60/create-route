@@ -61,16 +61,14 @@ All Dev1–Dev5 developers can review changes. The pull request author must requ
 
 ## Required GitHub branch protection
 
-Configure these branches to require a pull request before merging, at least one approval from someone other than the author, and resolution of review conversations:
+The active repository ruleset `Protect main, develop, integration, and testing` applies to these branches:
 
 - `main`
 - `develop`
 - `feature/integration`
 - `feature/testing`
 
-Block force pushes and branch deletion on these protected branches. Developer branches remain available for direct pushes.
-
-The GitHub repository was last checked with these branches unprotected; the rules above take effect only after branch protection is enabled in repository settings.
+The ruleset requires pull requests, at least one approval, approval of the latest reviewable push by someone other than its author, dismissal of stale approvals after new commits, and resolution of review conversations. It blocks force pushes and branch deletion. Developer branches remain available for direct pushes. Automated status checks are not required by the ruleset; run available project checks and record any manual verification in the pull request.
 
 ## Branch naming
 
