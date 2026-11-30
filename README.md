@@ -4,17 +4,15 @@
 
 - `main`: release-ready code
 - `develop`: shared base for upcoming work and integration
-- `dev1` through `dev5`: developer branches created from `develop`
-- `feature/dev1` through `feature/dev5`: developer-specific update branches
-- `feature/integration`: combines developer changes
-- `feature/testing`: tests the combined candidate
+- `dev1` through `dev5`: current developer branches for base-code work
+- `feature/dev1` through `feature/dev5`, `feature/integration`, and `feature/testing`: reserved for future feature work; they are not required for the current base-code setup
 
-All five developers have the same general developer role. Each developer uses the matching `feature/devN` branch for their changes. Direct pushes are limited to the assigned developer branch.
+All five developers have the same general developer role. Each developer pushes base code to their assigned `devN` branch. Direct pushes are limited to the assigned developer branch.
 
 ## Pull request and merge flow
 
-`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
+`devN` → `develop` → `main`
 
-Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, approval of the latest reviewable push by someone other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
+Developers can push base code directly to their assigned `dev1`–`dev5` branch. Open a pull request to merge changes into `develop`, then use a pull request from `develop` to `main` for a release. Each pull request requires at least one approval from a developer other than its author, approval of the latest reviewable push by someone other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `develop` or `main`.
 
-An active GitHub ruleset protects `main`, `develop`, `feature/integration`, and `feature/testing`. It blocks force pushes and branch deletion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+An active GitHub ruleset protects `main`, `develop`, `feature/integration`, and `feature/testing`. It blocks force pushes and branch deletion. Feature branches are not needed for current base-code work. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
