@@ -3,15 +3,13 @@
 ## Primary branches
 
 - `main` contains release-ready code.
-- `develop` is the shared base branch for upcoming work and integration.
+- `develop` is the shared integration branch and the base for developer branches.
 
 ## Developer branches and roles
 
-Git branches are refs, not folders. The `dev1` through `dev5` branches are separate branches created from `develop`.
+The `dev1` through `dev5` branches are based on `develop`. All developers have the same general developer role:
 
-All five developers have the same general developer role. Use the assigned `devN` branch for current base-code work:
-
-| Developer | Role | Working branch |
+| Developer | Role | Assigned branch |
 | --- | --- | --- |
 | Dev1 | General developer | `dev1` |
 | Dev2 | General developer | `dev2` |
@@ -19,17 +17,16 @@ All five developers have the same general developer role. Use the assigned `devN
 | Dev4 | General developer | `dev4` |
 | Dev5 | General developer | `dev5` |
 
-Upload base code to your assigned `devN` branch and keep it based on and synchronized with `develop`. Developers with `Write` access can technically push to any unprotected branch; use your assigned branch for normal work and coordinate before changing someone else's branch. Do not push directly to `develop` or `main`.
+Work directly on your assigned `devN` branch. Sync it with `develop` before starting new work. Developers have GitHub `Write` access, which permits pushing to unprotected branches; coordinate with the team and use your assigned branch.
 
-## Repository permissions
+## Pull request workflow
 
-- Developers need GitHub `Write` permission to push branches and open pull requests.
-- The repository owner keeps `Admin` access for repository settings.
-- Pending invitations do not grant active access. Each invitee must accept the invitation first.
+1. Sync your assigned `devN` branch with the latest `develop`.
+2. Commit and push your changes to that `devN` branch.
+3. Open a pull request from `devN` to `develop`.
+4. After `develop` is reviewed and ready for release, open a pull request from `develop` to `main`.
 
-## Feature branches
-
-Feature branches are not required for the current base-code work. The existing `feature/dev1` through `feature/dev5`, `feature/integration`, and `feature/testing` branches are reserved for a later feature integration and testing workflow.
+Do not push directly to `main` or `develop`. Use pull requests for both branches.
 
 ## Pull request requirements
 
@@ -39,43 +36,17 @@ Feature branches are not required for the current base-code work. The existing `
 - Keep each pull request focused. Include screenshots for user-interface changes when they help reviewers.
 - Request at least one approval from a team member who did not author the pull request.
 - Resolve review conversations and address requested changes before merging.
-- Run the project's available tests, lint checks, and build. If an automated check is not configured, record the manual verification in the pull request.
+- Run the available tests, lint checks, and build. If an automated check is not configured, record manual verification in the pull request.
 - Do not merge with unresolved conflicts or failing required checks.
-
-## Pull request and merge flow
-
-1. Sync your assigned `devN` branch with `develop` before starting base-code work.
-2. Push base code to your assigned `devN` branch.
-3. When your changes are ready to join the shared codebase, open a pull request from `devN` to `develop`.
-4. After review and verification, merge the pull request into `develop`.
-5. For a release, open a pull request from `develop` to `main` and merge after review and checks.
-
-Do not push directly to `develop` or `main`; use the pull request flow. Feature integration and testing branches can be used later when the team begins that work.
 
 ## Review responsibilities
 
-All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and risks described in the pull request. The author is responsible for responding to comments and updating the branch.
+All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and risks described in the pull request. The author responds to comments and updates the branch.
 
 ## Required GitHub branch protection
 
-The active repository ruleset `Protect main, develop, integration, and testing` applies to these branches:
-
-- `main`
-- `develop`
-- `feature/integration`
-- `feature/testing`
-
-The ruleset requires pull requests, at least one approval, approval of the latest reviewable push by someone other than its author, dismissal of stale approvals after new commits, and resolution of review conversations. It blocks force pushes and branch deletion. The `dev1` through `dev5` branches remain available for direct base-code pushes. Automated status checks are not required by the ruleset; run available project checks and record any manual verification in the pull request.
+Configure `main` and `develop` to require a pull request before merging, at least one approval from someone other than the author, and resolution of review conversations. Enable the relevant test and build checks when they are available. Block force pushes and deletion on these branches.
 
 ## Branch naming
 
-Use lowercase names:
-
-- `dev1` through `dev5` for current developer base-code branches
-- `feature/dev1` through `feature/dev5` for future developer feature work
-- `feature/integration` for future combined feature work
-- `feature/testing` for future feature testing
-- `bugfix/<issue-id>-<short-description>` for isolated bug fixes
-- `chore/<short-description>` for maintenance
-
-Keep temporary branch names short and descriptive. Do not include personal names.
+Use lowercase branch names. The persistent developer branches are `dev1` through `dev5`. Keep temporary branch names short and descriptive, and do not include personal names.
