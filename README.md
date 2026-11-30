@@ -1,20 +1,19 @@
 # Create Route
 
-## Branch structure
+## Technology stack
+
+- Mobile app: Flutter with Dart
+- Backend: NestJS with TypeScript
+- Database: MySQL
+
+## Branches and access
 
 - `main`: release-ready code
-- `develop`: shared base for upcoming work and integration
-- `dev1` through `dev5`: developer branches created from `develop`
-- `feature/dev1` through `feature/dev5`: developer-specific update branches
-- `feature/integration`: combines developer changes
-- `feature/testing`: tests the combined candidate
+- `develop`: shared integration branch
+- `dev1` through `dev5`: assigned developer branches
 
-All five developers have the same general developer role. Each developer uses the matching `feature/devN` branch for their changes. Direct pushes are limited to the assigned developer branch.
+Team members with GitHub `Write` access can pull and push to all branches, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing shared branches.
 
-## Pull request and merge flow
+The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed. Pull requests and reviews are optional team practices, not GitHub requirements. The current workflow does not use `feature/*` branches.
 
-`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
-
-Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
-
-GitHub branch protection should be enabled for `main`, `develop`, `feature/integration`, and `feature/testing`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
+GitHub blocks branch deletion and force pushes on `main` and `develop`, but permits normal direct pushes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow and optional review guidance.
