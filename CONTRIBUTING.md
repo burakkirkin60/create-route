@@ -44,10 +44,10 @@ Do not push directly to `main` or `develop`. Use pull requests for both branches
 
 All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and risks described in the pull request. The author responds to comments and updates the branch.
 
-## Required GitHub branch protection
+## Branch protection
 
-Configure `main` and `develop` to require a pull request before merging, at least one approval from someone other than the author, and resolution of review conversations. Enable the relevant test and build checks when they are available. Block force pushes and deletion on these branches.
+`main` and `develop` are protected. Both require pull requests, at least one approval from someone other than the author, approval of the latest push by someone other than its author, and resolved review conversations. Force pushes and branch deletion are blocked. Automated test and build checks are not currently required by the branch rules; run available checks and report the results in the pull request.
 
 ## Branch naming
 
-Use lowercase branch names. The persistent developer branches are `dev1` through `dev5`. Keep temporary branch names short and descriptive, and do not include personal names.
+Use lowercase names. The shared developer branches are `dev1` through `dev5`. Work on your assigned branch; the current workflow does not use temporary `feature/*` branches.
