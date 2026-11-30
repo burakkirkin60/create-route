@@ -19,7 +19,7 @@ All five developers have the same general developer role. Use the assigned `devN
 | Dev4 | General developer | `dev4` |
 | Dev5 | General developer | `dev5` |
 
-Upload base code directly to your assigned `devN` branch. Keep it based on and synchronized with `develop`. Do not push directly to `develop` or `main`.
+Upload base code to your assigned `devN` branch and keep it based on and synchronized with `develop`. Developers with `Write` access can technically push to any unprotected branch; use your assigned branch for normal work and coordinate before changing someone else's branch. Do not push directly to `develop` or `main`.
 
 ## Repository permissions
 
