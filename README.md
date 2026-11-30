@@ -94,7 +94,7 @@ The API is in `apps/api`. It connects to MySQL using the local settings in `apps
 cd apps/api
 Copy-Item .env.example .env
 docker compose up -d mysql
-npm install
+npm ci
 npm run start:dev
 ```
 
