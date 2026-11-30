@@ -6,13 +6,15 @@
 - `develop`: shared base for upcoming work and integration
 - `dev1` through `dev5`: developer branches created from `develop`
 - `feature/dev1` through `feature/dev5`: developer-specific update branches
-- `feature/integration`: optional branch for combining developer changes
-- `feature/testing`: optional branch for testing a combined candidate
+- `feature/integration`: combines developer changes
+- `feature/testing`: tests the combined candidate
 
-All five developers have the same general developer role. Each developer may use the matching `devN` and `feature/devN` branches to organize their work.
+All five developers have the same general developer role. Each developer uses the matching `feature/devN` branch for their changes. Direct pushes are limited to the assigned developer branch.
 
-## Push, pull, and pull requests
+## Pull request and merge flow
 
-Collaborators with GitHub `Write` permission can pull and push to any unprotected branch. The repository currently has no branch protection or rulesets, so direct pushes are allowed, including to `main` and `develop`.
+`feature/devN` → `feature/integration` → `feature/testing` → `develop` → `main`
 
-Pull requests are optional, and reviewer approval is not required. Available tests and checks are recommended before sharing changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch names and collaboration guidance.
+Pull requests are required for the shared integration, testing, development, and release branches. Each pull request requires at least one approval from a developer other than its author, resolved review conversations, and the available test/build checks. Do not push directly to `main` or `develop`.
+
+GitHub branch protection should be enabled for `main`, `develop`, `feature/integration`, and `feature/testing`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full review, protection, and merge rules.
