@@ -13,6 +13,6 @@ The design uses one repository with a Flutter/Dart mobile app under `apps/mobile
 
 ## Verification
 
-- Read back each changed or created file from `feature/project-structure`.
+- Read back each changed or created file from `project-structure`.
 - Confirm that repository content is in English, local secret files are ignored, and documentation matches the actual package structure.
 - Runtime checks are not claimed unless run in an environment with the Node.js, npm, Docker, Flutter, and Dart requirements installed.
