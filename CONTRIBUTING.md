@@ -1,52 +1,38 @@
 # Contributing
 
-## Primary branches
+## Branches and access
 
 - `main` contains release-ready code.
-- `develop` is the shared integration branch and the base for developer branches.
+- `develop` is the shared integration branch.
+- `dev1` through `dev5` are the assigned developer branches. Dev1–Dev5 have the same general developer role.
 
-## Developer branches and roles
+Team members with GitHub `Write` access can clone, fetch, pull, and push to every branch, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing a shared branch.
 
-The `dev1` through `dev5` branches are based on `develop`. All developers have the same general developer role:
+## Recommended workflow
 
-| Developer | Role | Assigned branch |
-| --- | --- | --- |
-| Dev1 | General developer | `dev1` |
-| Dev2 | General developer | `dev2` |
-| Dev3 | General developer | `dev3` |
-| Dev4 | General developer | `dev4` |
-| Dev5 | General developer | `dev5` |
+1. Pull the latest version of your assigned `devN` branch.
+2. Make and commit your changes on that branch.
+3. Push your changes to `devN`.
+4. Integrate completed work into `develop`, then move release-ready work from `develop` to `main`.
 
-Work directly on your assigned `devN` branch. Sync it with `develop` before starting new work. Developers have GitHub `Write` access, which permits pushing to unprotected branches; coordinate with the team and use your assigned branch.
+The suggested flow is `devN` → `develop` → `main`. Developers may push directly to any branch they can access. Pull requests are optional and can be used when the team wants a discussion or review before integrating work.
 
-## Pull request workflow
+## Optional pull request guidance
 
-1. Sync your assigned `devN` branch with the latest `develop`.
-2. Commit and push your changes to that `devN` branch.
-3. Open a pull request from `devN` to `develop`.
-4. After `develop` is reviewed and ready for release, open a pull request from `develop` to `main`.
-
-Do not push directly to `main` or `develop`. Use pull requests for both branches.
-
-## Pull request requirements
+When using a pull request:
 
 - Use the repository pull request template.
-- Use a clear title with a type prefix: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
-- Describe the purpose and user-visible impact, link the related issue, and list tests or manual checks performed.
-- Keep each pull request focused. Include screenshots for user-interface changes when they help reviewers.
-- Request at least one approval from a team member who did not author the pull request.
-- Resolve review conversations and address requested changes before merging.
-- Run the available tests, lint checks, and build. If an automated check is not configured, record manual verification in the pull request.
-- Do not merge with unresolved conflicts or failing required checks.
+- Use a clear title with a type prefix such as `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`.
+- Describe the purpose, link a related issue, and list tests or manual checks.
+- Keep the change focused and include screenshots for user-interface changes when useful.
+- Ask a teammate to review the change when appropriate and resolve their comments before merging.
 
-## Review responsibilities
+Reviews and checks are team recommendations; GitHub does not require a pull request, approval, or status check before a normal push to `main` or `develop`.
 
-All Dev1–Dev5 developers can review changes. The pull request author must request a reviewer who did not author the change. Reviewers check correctness, readability, test coverage, scope, and risks described in the pull request. The author responds to comments and updates the branch.
+## Current branch safeguards
 
-## Required GitHub branch protection
-
-Configure `main` and `develop` to require a pull request before merging, at least one approval from someone other than the author, and resolution of review conversations. Enable the relevant test and build checks when they are available. Block force pushes and deletion on these branches.
+The active GitHub ruleset applies to `main` and `develop`. It blocks branch deletion and force pushes. It permits normal direct pushes and does not require pull requests or approvals.
 
 ## Branch naming
 
-Use lowercase branch names. The persistent developer branches are `dev1` through `dev5`. Keep temporary branch names short and descriptive, and do not include personal names.
+Use the assigned persistent branches `dev1` through `dev5`. The current workflow does not use `feature/*` branches. Use lowercase, short, descriptive names for any other temporary branch and do not include personal names.
