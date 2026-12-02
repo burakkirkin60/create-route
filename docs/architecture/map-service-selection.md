@@ -2,7 +2,7 @@
 
 - **Jira:** SCRUM-27 (parent story SCRUM-26)
 - **Owner:** Dev2
-- **Status:** Proposed — awaiting Product Owner approval
+- **Status:** Decided (see [Decision update](#decision-update))
 - **Date:** 2026-12-01
 
 ## Context
@@ -57,11 +57,12 @@ Create Route needs an in-app map that shows the route between two cities in Tür
 
 ## API key management
 
-- Never commit API keys. Store the Android key in `apps/mobile/android/local.properties` (already ignored by `.gitignore`) and inject it into the Android manifest at build time.
-- Restrict the Android key to the app's application ID and SHA-1 certificate fingerprint, and restrict the iOS key to the bundle identifier.
-- Restrict each key to the specific APIs it needs.
-- Share keys through the team's approved secret store, as described in `docs/engineering/secrets-management.md`.
-- Setup steps will be documented in `apps/mobile/README.md` as part of SCRUM-28.
+- The app uses a Mapbox **public** access token (starts with `pk.`). Never use or commit a secret token (`sk.`) in the mobile app.
+- Each developer stores the token in `apps/mobile/.env.json` (git-ignored by the root `.gitignore` rule `**/.env.*`). The tracked template is `apps/mobile/env.example.json`, which contains only a placeholder.
+- The app reads the token at build time with `String.fromEnvironment('ACCESS_TOKEN')` (passed via `flutter run --dart-define-from-file=.env.json`) and calls `MapboxOptions.setAccessToken` once at startup in `main.dart`. Without a token the app still runs and the map screen shows a message.
+- A public token is bundled into the app and can be extracted, so limit its scopes to what the map needs and, where possible, add URL/app restrictions in the Mapbox account.
+- Share tokens through the team's approved secret store, as described in `docs/engineering/secrets-management.md`.
+- Setup steps are documented in `apps/mobile/README.md` (SCRUM-28).
 
 ## Dependencies and open questions
 
@@ -74,9 +75,18 @@ Create Route needs an in-app map that shows the route between two cities in Tür
 
 | Item | Value |
 | --- | --- |
-| Selected service | _Pending Product Owner approval_ |
+| Selected service | Mapbox (`mapbox_maps_flutter`) |
 | Approved by | |
 | Approval date | |
+
+## Decision update
+
+Google Maps was the first recommendation above. When the team set up Google Cloud billing, it required a one-time prepayment, which the team could not make for this student project. The team therefore chose **Mapbox with `mapbox_maps_flutter`**:
+
+- A Mapbox account with demo access can be created without a payment card.
+- It meets the requirements above: zoom, pan, camera control, polylines, and markers on Android and iOS.
+- Demo and free-tier usage is capped (see the Mapbox pricing page for current limits). Monitor usage in the Mapbox account and keep map loads and API calls low during development.
+- Because of the team's Flutter 3.35.7 / Dart 3.9.2 SDK, the app pins `mapbox_maps_flutter` to 2.31.1: 3.x releases require Flutter 3.38.1 or newer, and 2.30.8/2.31.2+ dropped CocoaPods support, which Flutter 3.35 cannot handle on Windows when the `ios/` folder exists.
 
 ## References
 
