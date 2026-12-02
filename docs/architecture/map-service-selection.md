@@ -86,7 +86,7 @@ Google Maps was the first recommendation above. When the team set up Google Clou
 - A Mapbox account with demo access can be created without a payment card.
 - It meets the requirements above: zoom, pan, camera control, polylines, and markers on Android and iOS.
 - Demo and free-tier usage is capped (see the Mapbox pricing page for current limits). Monitor usage in the Mapbox account and keep map loads and API calls low during development.
-- Because of the team's Flutter 3.35.7 / Dart 3.9.2 SDK, the app pins `mapbox_maps_flutter` to 2.31.1: 3.x releases require Flutter 3.38.1 or newer, and 2.30.8/2.31.2+ dropped CocoaPods support, which Flutter 3.35 cannot handle on Windows when the `ios/` folder exists.
+- The app pins `mapbox_maps_flutter` to 2.31.1. It was chosen while the team was on Flutter 3.35.7 (3.x releases require Flutter 3.38.1 or newer, and 2.30.8/2.31.2+ dropped CocoaPods support). The team has since moved to Flutter 3.50.1; 2.31.1 still builds there, but Flutter warns that it applies the Kotlin Gradle Plugin. Upgrading to a Mapbox 3.x release with Built-in Kotlin support is a planned follow-up.
 
 ## References
 
