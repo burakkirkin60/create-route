@@ -4,7 +4,7 @@ This directory contains the Create Route Flutter client. The backend is maintain
 
 ## First-time setup
 
-1. Install the Flutter SDK and the Android and/or iOS development tools you plan to use. The team uses Flutter 3.35.7 (Dart 3.9.2).
+1. Install the Flutter SDK and the Android and/or iOS development tools you plan to use. The team uses Flutter 3.50.1 (Dart 3.14.0); use the same version to keep `pubspec.lock` consistent.
 2. The native platform projects (`android/` and `ios/`) are already committed. They were generated from this directory with:
 
    ```sh
@@ -27,7 +27,7 @@ This directory contains the Create Route Flutter client. The backend is maintain
 
 ## Mapbox setup
 
-The app uses [`mapbox_maps_flutter`](https://pub.dev/packages/mapbox_maps_flutter), pinned to `2.31.1`. Newer 3.x releases need a newer Flutter SDK, and 2.30.8/2.31.2+ are Swift Package Manager–only on iOS, which Flutter 3.35 cannot handle on Windows. Do not upgrade the package without checking both with the team.
+The app uses [`mapbox_maps_flutter`](https://pub.dev/packages/mapbox_maps_flutter), pinned to `2.31.1`. It was chosen when the team was on Flutter 3.35.7; 2.30.8/2.31.2+ are Swift Package Manager–only on iOS. With Flutter 3.50.1 it builds, but Flutter warns that it applies the Kotlin Gradle Plugin, which future Flutter versions will reject. Upgrading to a 3.x release that supports Built-in Kotlin is a planned follow-up; check it with the team before changing the version.
 
 The app reads a Mapbox **public** access token (starts with `pk.`) at build time with `String.fromEnvironment('ACCESS_TOKEN')` and sets it once in `lib/main.dart`. The token lives in `.env.json`, which is git-ignored. Never put a real token in a tracked file, and never use a secret token (`sk.`) in the app.
 
