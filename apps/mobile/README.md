@@ -4,30 +4,85 @@ This directory contains the Create Route Flutter client. The backend is maintain
 
 ## First-time setup
 
-1. Install the Flutter SDK and the Android and/or iOS development tools you plan to use.
-2. Agree on the final Android application ID and iOS bundle identifier with the team.
-3. From this directory, generate the native platform projects:
+1. Install the Flutter SDK and the Android and/or iOS development tools you plan to use. The team uses Flutter 3.35.7 (Dart 3.9.2).
+2. The native platform projects (`android/` and `ios/`) are already committed. They were generated from this directory with:
 
    ```sh
-   flutter create --platforms=android,ios --org com.yourcompany --project-name create_route .
+   flutter create --platforms=android,ios --org com.createroute --project-name create_route .
    ```
 
-   Replace `com.yourcompany` with the team's agreed reverse-domain identifier. Review generated changes and keep the existing app source and package configuration.
-4. Fetch dependencies:
+   The application ID is `com.createroute.create_route`. Do not regenerate the platform folders unless the team agrees; if you do, review the generated changes and keep the existing app source and package configuration.
+3. Fetch dependencies:
 
    ```sh
    flutter pub get
    ```
 
+4. Set up a Mapbox access token as described in [Mapbox setup](#mapbox-setup). The app runs without a token, but the map screen shows a "token is missing" message instead of a map.
 5. Start the app on a connected device or emulator:
 
    ```sh
-   flutter run
+   flutter run --dart-define-from-file=.env.json
    ```
+
+## Mapbox setup
+
+The app uses [`mapbox_maps_flutter`](https://pub.dev/packages/mapbox_maps_flutter), pinned to `2.31.1`. Newer 3.x releases need a newer Flutter SDK, and 2.30.8/2.31.2+ are Swift Package Manager–only on iOS, which Flutter 3.35 cannot handle on Windows. Do not upgrade the package without checking both with the team.
+
+The app reads a Mapbox **public** access token (starts with `pk.`) at build time with `String.fromEnvironment('ACCESS_TOKEN')` and sets it once in `lib/main.dart`. The token lives in `.env.json`, which is git-ignored. Never put a real token in a tracked file, and never use a secret token (`sk.`) in the app.
+
+### 1. Create a Mapbox account
+
+1. Sign up at [account.mapbox.com](https://account.mapbox.com/auth/signup/). Demo access does not require a payment card.
+2. Demo/free usage is capped; see the [Mapbox pricing page](https://www.mapbox.com/pricing) for current limits and keep usage low during development.
+
+### 2. Copy your default public token
+
+Open the [Access tokens page](https://account.mapbox.com/access-tokens/) in your Mapbox account and copy the **Default public token** (it starts with `pk.`).
+
+### 3. Fill `.env.json`
+
+From this directory (`apps/mobile`), copy the template if `.env.json` does not exist yet:
+
+```powershell
+Copy-Item env.example.json .env.json
+```
+
+On macOS/Linux, use `cp env.example.json .env.json`. Then put your token in `.env.json`:
+
+```json
+{
+  "ACCESS_TOKEN": "pk.your_token_here"
+}
+```
+
+`env.example.json` is the tracked template and must keep only the placeholder.
+
+### 4. Run the app with the token
+
+From the command line:
+
+```sh
+flutter run --dart-define-from-file=.env.json
+```
+
+Use the same flag for builds, for example `flutter build apk --dart-define-from-file=.env.json`.
+
+In Android Studio:
+
+1. Open **Run > Edit Configurations...**.
+2. Select the Flutter configuration for `lib/main.dart`.
+3. In **Additional run args**, enter `--dart-define-from-file=.env.json`.
+4. Click **OK** and run the app.
+
+If the token is missing or empty, the app still starts and `MapScreen` shows a message explaining how to add it.
+
+### iOS
+
+iOS configuration is a follow-up task and requires macOS with Xcode. The iOS deployment target is already set to 14.0, as `mapbox_maps_flutter` requires. On macOS, also make sure the generated `ios/Podfile` uses `platform :ios, '14.0'`.
 
 ## Dependency rules
 
-- Flutter SDK and Flutter's test SDK are the only dependencies in the initial manifest.
 - Add a package only when a specific app requirement needs it. Prefer `flutter pub add <package>` and review the package's maintenance, license, and platform support.
 - Commit `pubspec.lock` so developers resolve the same package versions.
 - Keep credentials out of `pubspec.yaml` and source code. Use local ignored configuration or the platform's secret management.
