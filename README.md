@@ -109,7 +109,7 @@ See the [API setup guide](apps/api/README.md) for more details.
 
 ## Configuration and secrets
 
-Map, routing, and places providers have not been selected, so no third-party API key names are defined yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings. Copy it to `apps/api/.env`; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
+The mobile app's Mapbox map reads a public access token (`ACCESS_TOKEN`) from the ignored `apps/mobile/.env.json` at build time; see the [mobile setup guide](apps/mobile/README.md#mapbox-setup). Routing and places providers have not been selected yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings. Copy it to `apps/api/.env`; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
 
 Use an approved secret store for shared or production credentials. Never commit real API keys, database passwords, signing keys, or production credentials.
 
