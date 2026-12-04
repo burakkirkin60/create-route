@@ -20,6 +20,7 @@ The repository contains the Flutter mobile client, a NestJS API written in TypeS
 │   └── api/                    # NestJS API written in TypeScript
 │       ├── src/
 │       │   ├── database/
+│       │   ├── routes/
 │       │   ├── app.module.ts
 │       │   ├── health.controller.ts
 │       │   └── main.ts
@@ -28,7 +29,9 @@ The repository contains the Flutter mobile client, a NestJS API written in TypeS
 │       └── package.json
 ├── docs/
 │   ├── architecture/
-│   │   └── project-structure.md
+│   │   ├── map-service-selection.md
+│   │   ├── project-structure.md
+│   │   └── routing-service-selection.md
 │   └── engineering/
 │       ├── coding-standards.md
 │       └── secrets-management.md
@@ -73,11 +76,11 @@ cd create-route
 git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
 ```
 
-Use your assigned `dev1`–`dev5` branch for base-code work and push updates there. Open a pull request from `devN` to `develop`; release changes flow from `develop` to `main` through a pull request. See [Contributing](CONTRIBUTING.md) for branch protection, review, and merge rules.
+Team members with GitHub `Write` access can pull and push to every branch, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing a shared branch. The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed; pull requests and reviews are optional team practices. The current workflow does not use `feature/*` branches. GitHub blocks branch deletion and force pushes on `main` and `develop`, but permits normal direct pushes. See [Contributing](CONTRIBUTING.md) for details.
 
 ## Run the mobile app
 
-The Flutter package is in `apps/mobile`. Android and iOS native project folders are not committed yet; the team must agree on the application identifiers before generating them. Follow the [mobile setup guide](apps/mobile/README.md) for first-time platform setup.
+The Flutter package is in `apps/mobile`. The Android and iOS native project folders are committed (application ID `com.createroute.create_route` on Android, bundle ID `com.createroute.createRoute` on iOS), so you do not need to generate them. The team uses Flutter 3.50.1. Follow the [mobile setup guide](apps/mobile/README.md) for the Flutter version, the Mapbox token, and the run command; the map screen needs a token passed with `--dart-define-from-file=.env.json`.
 
 From the repository root:
 
@@ -109,7 +112,12 @@ See the [API setup guide](apps/api/README.md) for more details.
 
 ## Configuration and secrets
 
-Map, routing, and places providers have not been selected, so no third-party API key names are defined yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings. Copy it to `apps/api/.env`; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
+Map and routing both use Mapbox, with separate tokens in separate places:
+
+- **Mobile map:** the app reads a public access token (`ACCESS_TOKEN`, starts with `pk.`) from the ignored `apps/mobile/.env.json` at build time; see the [mobile setup guide](apps/mobile/README.md#mapbox-setup).
+- **Routing (API):** the API reads `MAPBOX_ACCESS_TOKEN` from the ignored `apps/api/.env` and calls the Mapbox Directions API on the server, so this token never ships in the app. Without it, `POST /routes/calculate` returns HTTP 503.
+
+The places provider has not been selected yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings, with `MAPBOX_ACCESS_TOKEN` left empty. Copy it to `apps/api/.env` and fill in your own values; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
 
 Use an approved secret store for shared or production credentials. Never commit real API keys, database passwords, signing keys, or production credentials.
 
@@ -124,6 +132,8 @@ Use an approved secret store for shared or production credentials. Never commit 
 - [Mobile setup](apps/mobile/README.md)
 - [API and MySQL setup](apps/api/README.md)
 - [Project structure and naming](docs/architecture/project-structure.md)
+- [Map service selection](docs/architecture/map-service-selection.md)
+- [Routing service selection](docs/architecture/routing-service-selection.md)
 - [Coding standards and dependency management](docs/engineering/coding-standards.md)
 - [Secrets management](docs/engineering/secrets-management.md)
 - [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)

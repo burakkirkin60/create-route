@@ -24,7 +24,7 @@ Create a small, predictable monorepo layout for the Create Route mobile app, bac
 - The Flutter mobile app, NestJS API, and local database setup are maintained in this same repository.
 - Keep framework-specific files inside the application that uses them.
 - Use a local ignored environment file for development credentials; commit sanitized examples only.
-- Follow the existing feature/devN → feature/integration → feature/testing → develop → main contribution flow.
+- Follow the current devN → develop → main integration guidance. Members with Write access may push directly to any branch; pull requests and reviews are optional.
 
 ## Approaches
 
