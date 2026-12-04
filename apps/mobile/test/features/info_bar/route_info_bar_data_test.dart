@@ -170,4 +170,218 @@ void main() {
     expect(find.text('7 sa 0 dk'), findsOneWidget);
     expect(find.text('550.0 km'), findsNothing);
   });
+
+  // SCRUM-108: Route recalculation tests.
+
+  testWidgets('preserves previous values while recalculating', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    expect(find.text('550.0 km'), findsOneWidget);
+    expect(find.text('6 sa 17 dk'), findsOneWidget);
+    expect(
+      find.text('Rota yeniden hesaplanıyor...'),
+      findsOneWidget,
+    );
+    expect(
+      find.byType(CircularProgressIndicator),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('updates values after successful recalculation', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(
+          distance: 600000,
+          duration: 25200,
+        ),
+      ),
+    );
+
+    expect(find.text('600.0 km'), findsOneWidget);
+    expect(find.text('7 sa 0 dk'), findsOneWidget);
+    expect(find.text('550.0 km'), findsNothing);
+    expect(
+      find.byType(CircularProgressIndicator),
+      findsNothing,
+    );
+  });
+
+  testWidgets('preserves previous values on recalculation failure',
+      (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(hasError: true),
+    );
+
+    expect(find.text('550.0 km'), findsOneWidget);
+    expect(find.text('6 sa 17 dk'), findsOneWidget);
+    expect(
+      find.text('Rota bilgileri alınamadı.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Önceki geçerli rota bilgileri gösteriliyor.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('preserves valid values when new data is invalid',
+      (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(distance: -100),
+      ),
+    );
+
+    expect(find.text('550.0 km'), findsOneWidget);
+    expect(find.text('6 sa 17 dk'), findsOneWidget);
+    expect(
+      find.text('Geçersiz rota bilgileri.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('supports multiple route updates', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(
+          distance: 600000,
+          duration: 25200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    expect(find.text('600.0 km'), findsOneWidget);
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(
+          distance: 645500,
+          duration: 27300,
+        ),
+      ),
+    );
+
+    expect(find.text('645.5 km'), findsOneWidget);
+    expect(find.text('7 sa 35 dk'), findsOneWidget);
+    expect(find.text('600.0 km'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preserves latest successful result after error', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(
+          distance: 600000,
+          duration: 25200,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(hasError: true),
+    );
+
+    expect(find.text('600.0 km'), findsOneWidget);
+    expect(find.text('7 sa 0 dk'), findsOneWidget);
+    expect(find.text('550.0 km'), findsNothing);
+  });
+
+  testWidgets('recovers after a failed recalculation', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(hasError: true),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    await tester.pumpWidget(
+      buildTestApp(
+        result: sampleRoute(
+          distance: 645500,
+          duration: 27300,
+        ),
+      ),
+    );
+
+    expect(find.text('645.5 km'), findsOneWidget);
+    expect(find.text('7 sa 35 dk'), findsOneWidget);
+    expect(
+      find.text('Rota bilgileri alınamadı.'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('clears previous information when route is reset',
+      (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(result: sampleRoute()),
+    );
+
+    await tester.pumpWidget(buildTestApp());
+
+    expect(find.text('550.0 km'), findsNothing);
+
+    await tester.pumpWidget(
+      buildTestApp(isLoading: true),
+    );
+
+    expect(find.text('550.0 km'), findsNothing);
+    expect(
+      find.text('Rota hesaplanıyor...'),
+      findsOneWidget,
+    );
+  });
 }
