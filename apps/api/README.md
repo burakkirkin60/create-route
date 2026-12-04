@@ -46,6 +46,7 @@ The local settings are loaded from `.env`:
 | `DB_PASSWORD` | Local application database password | See `.env.example` |
 | `DB_NAME` | Database created by Compose | `create_route` |
 | `MYSQL_ROOT_PASSWORD` | Local MySQL root password for Compose | See `.env.example` |
+| `MAPBOX_ACCESS_TOKEN` | Mapbox token used by the server to call the Directions API | Empty; set your own token |
 
 The sample values are for local development only. Replace them locally as needed; do not use them in shared or production environments. Keep `.env` out of version control and commit only sanitized `.env.example` files.
 
@@ -58,6 +59,15 @@ The sample values are for local development only. Replace them locally as needed
 - Use kebab-case for TypeScript filenames, PascalCase for classes, and camelCase for variables and methods.
 - Keep secrets out of source files and pull requests.
 
-The health endpoint is only a starter. Add product routes and database schema after their requirements are agreed.
+## Endpoints
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /health` | Runs a simple MySQL query and reports the database connection. |
+| `POST /routes/calculate` | Calculates a driving route between two points with the Mapbox Directions API (`mapbox/driving`). |
+
+`POST /routes/calculate` takes `origin` and `destination`, each an object with `lat` and `lng`, and returns both points, `distanceMeters`, `durationSeconds`, and a GeoJSON `geometry` (`LineString` with `[lng, lat]` coordinates). It needs `MAPBOX_ACCESS_TOKEN` in `.env`; without it the endpoint returns HTTP 503. See [Routing service selection](../../docs/architecture/routing-service-selection.md) for why Mapbox was chosen.
+
+Add further product routes and the database schema after their requirements are agreed.
 
 See [Coding Standards and Dependency Management](../../docs/engineering/coding-standards.md) and [Secrets Management](../../docs/engineering/secrets-management.md) for repository-wide guidance.
