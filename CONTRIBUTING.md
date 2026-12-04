@@ -33,6 +33,15 @@ Reviews and checks are team recommendations; GitHub does not require a pull requ
 
 The active GitHub ruleset applies to `main` and `develop`. It blocks branch deletion and force pushes. It permits normal direct pushes and does not require pull requests or approvals.
 
+## Continuous integration
+
+GitHub Actions runs `.github/workflows/ci.yml` on every push to `main`, `develop`, and `dev1`–`dev5`, and on pull requests targeting `main` or `develop`:
+
+- API: `npm ci` and `npm run build` in `apps/api` (plus `npm test` once API tests exist).
+- Mobile: `flutter pub get`, `flutter analyze --no-fatal-infos`, and `flutter test` in `apps/mobile`, using Flutter 3.50.1.
+
+CI does not block pushes. If a run fails on `develop`, fix it before integrating more work. Run the same commands locally before pushing to `develop`.
+
 ## Branch naming
 
 Use the assigned persistent branches `dev1` through `dev5`. The current workflow does not use `feature/*` branches. Use lowercase, short, descriptive names for any other temporary branch and do not include personal names.
