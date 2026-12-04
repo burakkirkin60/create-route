@@ -6,12 +6,21 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 
 ```text
 .
+├── .github/
+│   ├── workflows/
+│   │   └── ci.yml
+│   └── pull_request_template.md
 ├── apps/
 │   ├── api/
 │   │   ├── src/
 │   │   │   ├── database/
 │   │   │   │   ├── database.module.ts
 │   │   │   │   └── database.service.ts
+│   │   │   ├── routes/
+│   │   │   │   ├── routes.controller.ts
+│   │   │   │   ├── routes.module.ts
+│   │   │   │   ├── routes.service.ts
+│   │   │   │   └── routes.types.ts
 │   │   │   ├── app.module.ts
 │   │   │   ├── health.controller.ts
 │   │   │   └── main.ts
@@ -20,23 +29,32 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 │   │   ├── nest-cli.json
 │   │   ├── package.json
 │   │   ├── package-lock.json
+│   │   ├── README.md
 │   │   └── tsconfig.json
 │   └── mobile/
-│       ├── analysis_options.yaml
+│       ├── android/
+│       ├── ios/
+│       ├── assets/
 │       ├── integration_test/
-│       │   └── README.md
 │       ├── lib/
 │       │   ├── app/
 │       │   │   └── create_route_app.dart
 │       │   ├── core/
-│       │   │   └── README.md
+│       │   │   └── config/
 │       │   ├── features/
-│       │   │   └── README.md
+│       │   │   ├── city_selection/
+│       │   │   ├── map/
+│       │   │   ├── routing/
+│       │   │   └── splash/
 │       │   └── main.dart
+│       ├── test/
+│       │   ├── app/
+│       │   └── features/   (mirrors lib/features)
+│       ├── analysis_options.yaml
+│       ├── env.example.json
 │       ├── pubspec.yaml
-│       ├── README.md
-│       └── test/
-│           └── README.md
+│       ├── pubspec.lock
+│       └── README.md
 ├── docs/
 │   ├── architecture/
 │   ├── engineering/
@@ -47,7 +65,7 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 └── README.md
 ```
 
-Flutter native platform folders (`android/` and `ios/`) are generated with the Flutter SDK after the team agrees on application identifiers. The backend uses NestJS and TypeScript; MySQL is the selected database. The API currently includes a database-backed health endpoint.
+Flutter native platform folders (`android/` and `ios/`) are committed, so a fresh clone does not need `flutter create`. The backend uses NestJS and TypeScript; MySQL is the selected database. The API currently has a database-backed health endpoint and the `POST /routes/calculate` route endpoint (Mapbox Directions).
 
 ## Mobile organization
 
@@ -84,6 +102,6 @@ Do not add empty architecture layers to every feature. Add files and subfolders 
 - Keep Flutter/Dart dependencies in `apps/mobile/pubspec.yaml`; commit the generated `apps/mobile/pubspec.lock`.
 - Keep NestJS and database-driver dependencies in `apps/api/package.json`; commit the generated `apps/api/package-lock.json`.
 - Prefer the platform SDK and existing dependencies before adding a package. Add a package only for a concrete need and explain meaningful additions in the pull request.
-- Copy `apps/api/.env.example` to the ignored `apps/api/.env` for local database settings. Commit sanitized example files only.
+- Copy `apps/api/.env.example` to the ignored `apps/api/.env` for local database settings and the server-side `MAPBOX_ACCESS_TOKEN`. For the mobile app, copy `apps/mobile/env.example.json` to the ignored `.env.json` (public Mapbox token). Commit sanitized example files only.
 - Keep real credentials in an approved secret store. Never commit real API keys, database passwords, signing keys, or production credentials.
 - Shared formatting defaults belong in the root `.editorconfig`; app-specific configuration belongs with each application.
