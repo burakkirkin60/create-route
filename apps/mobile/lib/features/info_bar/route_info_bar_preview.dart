@@ -20,15 +20,6 @@ void main() {
   runApp(const InfoBarPreviewApp());
 }
 
-enum PreviewState {
-  success,
-  loading,
-  error,
-  empty,
-  invalid,
-  updated,
-}
-
 class InfoBarPreviewApp extends StatefulWidget {
   const InfoBarPreviewApp({super.key});
 
@@ -37,7 +28,25 @@ class InfoBarPreviewApp extends StatefulWidget {
 }
 
 class _InfoBarPreviewAppState extends State<InfoBarPreviewApp> {
-  PreviewState _state = PreviewState.success;
+  RouteResult? _result;
+
+  bool _isLoading = false;
+  bool _hasError = false;
+
+  String _selectedStop = 'Konya';
+
+  late final Widget _mapScreen = MapScreen(
+    origin: cityCoordinates['Antalya'],
+    destination: cityCoordinates['Ankara'],
+    topPadding: 24,
+    bottomPadding: 24,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _result = _sampleRoute();
+  }
 
   RouteResult _sampleRoute({
     int distance = 549983,
@@ -57,26 +66,64 @@ class _InfoBarPreviewAppState extends State<InfoBarPreviewApp> {
     );
   }
 
-  RouteResult? get _result {
-    switch (_state) {
-      case PreviewState.success:
-        return _sampleRoute();
-      case PreviewState.updated:
-        return _sampleRoute(
+  void _addStop() {
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+      _result = null;
+    });
+  }
+
+  void _completeCalculation() {
+    setState(() {
+      _isLoading = false;
+      _hasError = false;
+
+      if (_selectedStop == 'Konya') {
+        _result = _sampleRoute(
           distance: 600000,
           duration: 25200,
         );
-      case PreviewState.invalid:
-        return _sampleRoute(distance: -100);
-      default:
-        return null;
-    }
+      } else {
+        _result = _sampleRoute(
+          distance: 645500,
+          duration: 27300,
+        );
+      }
+    });
+  }
+
+  void _failCalculation() {
+    setState(() {
+      _isLoading = false;
+      _hasError = true;
+      _result = null;
+    });
+  }
+
+  void _reset() {
+    setState(() {
+      _isLoading = false;
+      _hasError = false;
+      _selectedStop = 'Konya';
+      _result = _sampleRoute();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF234638),
+          primary: const Color(0xFF234638),
+          onPrimary: Colors.white,
+          outline: const Color(0xFF64766B),
+          surface: Colors.white,
+        ),
+      ),
       home: Scaffold(
         backgroundColor: const Color(0xFFF5F7F3),
         body: SafeArea(
@@ -86,80 +133,75 @@ class _InfoBarPreviewAppState extends State<InfoBarPreviewApp> {
                 padding: const EdgeInsets.all(12),
                 child: RouteInfoBarData(
                   result: _result,
-                  isLoading: _state == PreviewState.loading,
-                  hasError: _state == PreviewState.error,
+                  isLoading: _isLoading,
+                  hasError: _hasError,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: DropdownButton<PreviewState>(
-                  isExpanded: true,
-                  value: _state,
-                  items: const [
-                    DropdownMenuItem(
-                      value: PreviewState.success,
-                      child: Text('Test: Başarılı veri'),
-                    ),
-                    DropdownMenuItem(
-                      value: PreviewState.loading,
-                      child: Text('Test: Yükleniyor'),
-                    ),
-                    DropdownMenuItem(
-                      value: PreviewState.error,
-                      child: Text('Test: API hatası'),
-                    ),
-                    DropdownMenuItem(
-                      value: PreviewState.empty,
-                      child: Text('Test: Veri yok'),
-                    ),
-                    DropdownMenuItem(
-                      value: PreviewState.invalid,
-                      child: Text('Test: Geçersiz veri'),
-                    ),
-                    DropdownMenuItem(
-                      value: PreviewState.updated,
-                      child: Text('Test: Güncellenen rota'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _state = value);
-                    }
-                  },
-                ),
-              ),
-              Expanded(
-                child: MapScreen(
-                  origin: cityCoordinates['Antalya'],
-                  destination: cityCoordinates['Ankara'],
-                  topPadding: 24,
-                  bottomPadding: 24,
-                ),
-              ),
+              Expanded(child: _mapScreen),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 color: Colors.white,
-                child: const Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      color: Color(0xFF234638),
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Turistik mekân önerileri',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF234638),
-                        ),
+                    const Text(
+                      'SCRUM-108 Ara Durak Testi',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF234638),
                       ),
                     ),
-                    Icon(Icons.keyboard_arrow_up),
+                    DropdownButton<String>(
+                      isExpanded: true,
+                      value: _selectedStop,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'Konya',
+                          child: Text(
+                            'Konya - Mevlâna Müzesi',
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Aksaray',
+                          child: Text(
+                            'Aksaray - Ihlara Vadisi',
+                          ),
+                        ),
+                      ],
+                      onChanged: _isLoading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _selectedStop = value;
+                                });
+                              }
+                            },
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton(
+                          onPressed: _isLoading ? null : _addStop,
+                          child: const Text('Ara durak ekle'),
+                        ),
+                        OutlinedButton(
+                          onPressed: _isLoading ? _completeCalculation : null,
+                          child: const Text('Başarılı'),
+                        ),
+                        OutlinedButton(
+                          onPressed: _isLoading ? _failCalculation : null,
+                          child: const Text('Başarısız'),
+                        ),
+                        TextButton(
+                          onPressed: _reset,
+                          child: const Text('Sıfırla'),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
