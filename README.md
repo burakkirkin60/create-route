@@ -76,7 +76,7 @@ cd create-route
 git switch dev1 # Replace with your assigned branch: dev1, dev2, dev3, dev4, or dev5
 ```
 
-Team members with GitHub `Write` access can pull and push to every branch, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing a shared branch. The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed; pull requests and reviews are optional team practices. The current workflow does not use `feature/*` branches. GitHub blocks branch deletion and force pushes on `main` and `develop`, but permits normal direct pushes. See [Contributing](CONTRIBUTING.md) for details.
+Team members with GitHub `Write` access can pull and push to every branch, including `main` and `develop`. Use your assigned `devN` branch for day-to-day work and coordinate before changing a shared branch. The recommended integration flow is `devN` → `develop` → `main`. Direct pushes are allowed; pull requests and reviews are optional team practices. The current workflow does not use `feature/*` branches. GitHub branch protection is not enabled (private repo on the free plan), so the team agrees not to force-push or delete `main` and `develop`. See [Contributing](CONTRIBUTING.md) for details.
 
 ## Run the mobile app
 
