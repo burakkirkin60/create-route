@@ -4,7 +4,7 @@ This policy applies to the Flutter mobile app, NestJS API, and local MySQL setup
 
 ## Current configuration
 
-Map, routing, and places providers have not been selected, so the project has no third-party provider API keys yet. The NestJS API reads local server and MySQL settings from environment variables. The safe template is [apps/api/.env.example](../../apps/api/.env.example).
+The mobile app uses a Mapbox public access token named `ACCESS_TOKEN`, stored only in the ignored `apps/mobile/.env.json` and passed with `--dart-define-from-file`; see the [mobile setup guide](../../apps/mobile/README.md#mapbox-setup). A public `pk.` token is designed to ship inside the app, so the `--dart-define` rule below does not apply to it; never use a secret `sk.` token in the app. Routing and places providers have not been selected yet. The NestJS API reads local server and MySQL settings from environment variables. The safe template is [apps/api/.env.example](../../apps/api/.env.example).
 
 The example database passwords are local-development values only. Replace them in your own ignored `apps/api/.env` file. Never reuse them in shared or production environments.
 
