@@ -31,7 +31,7 @@ Reviews and checks are team recommendations; GitHub does not require a pull requ
 
 ## Current branch safeguards
 
-The active GitHub ruleset applies to `main` and `develop`. It blocks branch deletion and force pushes. It permits normal direct pushes and does not require pull requests or approvals.
+GitHub branch protection is not enabled: the repository is private on the free plan, so rulesets are not enforced. Team rule: never force-push to or delete `main` or `develop`, and do not force-push to another member's `devN` branch. Normal direct pushes are allowed and pull requests or approvals are not required.
 
 ## Continuous integration
 
