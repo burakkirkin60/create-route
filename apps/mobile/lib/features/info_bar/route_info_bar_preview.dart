@@ -3,8 +3,10 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     show MapboxOptions;
 
 import '../map/city_coordinates.dart';
+import '../map/geo_point.dart';
 import '../map/map_screen.dart';
-import 'route_info_bar.dart';
+import '../routing/route_models.dart';
+import 'route_info_bar_data.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,8 +20,58 @@ void main() {
   runApp(const InfoBarPreviewApp());
 }
 
-class InfoBarPreviewApp extends StatelessWidget {
+enum PreviewState {
+  success,
+  loading,
+  error,
+  empty,
+  invalid,
+  updated,
+}
+
+class InfoBarPreviewApp extends StatefulWidget {
   const InfoBarPreviewApp({super.key});
+
+  @override
+  State<InfoBarPreviewApp> createState() => _InfoBarPreviewAppState();
+}
+
+class _InfoBarPreviewAppState extends State<InfoBarPreviewApp> {
+  PreviewState _state = PreviewState.success;
+
+  RouteResult _sampleRoute({
+    int distance = 549983,
+    int duration = 22625,
+  }) {
+    return RouteResult(
+      originCity: 'Antalya',
+      destinationCity: 'Ankara',
+      origin: const GeoPoint(36.8969, 30.7133),
+      destination: const GeoPoint(39.9334, 32.8597),
+      distanceMeters: distance,
+      durationSeconds: duration,
+      geometryPoints: const [
+        GeoPoint(36.8969, 30.7133),
+        GeoPoint(39.9334, 32.8597),
+      ],
+    );
+  }
+
+  RouteResult? get _result {
+    switch (_state) {
+      case PreviewState.success:
+        return _sampleRoute();
+      case PreviewState.updated:
+        return _sampleRoute(
+          distance: 600000,
+          duration: 25200,
+        );
+      case PreviewState.invalid:
+        return _sampleRoute(distance: -100);
+      default:
+        return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,11 +82,53 @@ class InfoBarPreviewApp extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: RouteInfoBar(
-                  distance: '550.0 km',
-                  duration: '6 sa 17 dk',
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: RouteInfoBarData(
+                  result: _result,
+                  isLoading: _state == PreviewState.loading,
+                  hasError: _state == PreviewState.error,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: DropdownButton<PreviewState>(
+                  isExpanded: true,
+                  value: _state,
+                  items: const [
+                    DropdownMenuItem(
+                      value: PreviewState.success,
+                      child: Text('Test: Başarılı veri'),
+                    ),
+                    DropdownMenuItem(
+                      value: PreviewState.loading,
+                      child: Text('Test: Yükleniyor'),
+                    ),
+                    DropdownMenuItem(
+                      value: PreviewState.error,
+                      child: Text('Test: API hatası'),
+                    ),
+                    DropdownMenuItem(
+                      value: PreviewState.empty,
+                      child: Text('Test: Veri yok'),
+                    ),
+                    DropdownMenuItem(
+                      value: PreviewState.invalid,
+                      child: Text('Test: Geçersiz veri'),
+                    ),
+                    DropdownMenuItem(
+                      value: PreviewState.updated,
+                      child: Text('Test: Güncellenen rota'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _state = value);
+                    }
+                  },
                 ),
               ),
               Expanded(
@@ -48,40 +142,24 @@ class InfoBarPreviewApp extends StatelessWidget {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(20),
-                  ),
-                ),
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
+                color: Colors.white,
+                child: const Row(
                   children: [
                     Icon(
-                      Icons.horizontal_rule,
-                      color: Colors.grey,
+                      Icons.location_on_outlined,
+                      color: Color(0xFF234638),
                     ),
-                    SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.location_on_outlined,
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Turistik mekân önerileri',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
                           color: Color(0xFF234638),
                         ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Turistik mekân önerileri',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF234638),
-                            ),
-                          ),
-                        ),
-                        Icon(Icons.keyboard_arrow_up),
-                      ],
+                      ),
                     ),
+                    Icon(Icons.keyboard_arrow_up),
                   ],
                 ),
               ),
