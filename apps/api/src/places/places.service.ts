@@ -1,4 +1,3 @@
-import { PlacesRequestBudget } from './places-request-budget.js';
 import {
     BadGatewayException,
     BadRequestException,
@@ -6,23 +5,30 @@ import {
     Injectable,
     ServiceUnavailableException,
 } from '@nestjs/common';
+
 import { ConfigService } from '@nestjs/config';
+
+import { PlacesRequestBudget } from './places-request-budget.js';
+
+import {
+    RECOMMENDED_PLACE_CATEGORIES,
+} from './places-categories.js';
+
+import { normalizePlaces } from './places.mapper.js';
+
 import type {
     GeoapifyPlacesResponse,
     PlacesSearchRequest,
     PlaceRecommendation,
 } from './places.types.js';
-import { normalizePlaces } from './places.mapper.js';
 
 @Injectable()
 export class PlacesService {
     private readonly apiUrl =
         'https://api.geoapify.com/v2/places';
 
-    private readonly categories = [
-        'tourism.sights',
-        'tourism.attraction',
-    ];
+    private readonly categories =
+        RECOMMENDED_PLACE_CATEGORIES;
 
     private readonly resultLimit = 20;
     private readonly timeoutMs = 10000;
@@ -47,8 +53,15 @@ export class PlacesService {
 
     async searchNearby(
         payload: PlacesSearchRequest,
+        offset: number = 0,
     ): Promise<GeoapifyPlacesResponse> {
         this.validateRequest(payload);
+
+        if (!Number.isSafeInteger(offset) || offset < 0) {
+            throw new BadRequestException(
+                'Offset must be a non-negative integer.',
+            );
+        }
 
         const apiKey = this.configService
             .get<string>('GEOAPIFY_API_KEY')
@@ -67,7 +80,7 @@ export class PlacesService {
         } = payload;
 
         const requestKey =
-            `${latitude}:${longitude}:${radiusMeters}`;
+            `${latitude}:${longitude}:${radiusMeters}:${offset}`;
 
         const existingRequest =
             this.inFlight.get(requestKey);
@@ -83,6 +96,7 @@ export class PlacesService {
                 radiusMeters,
             },
             apiKey,
+            offset,
         );
 
         this.inFlight.set(requestKey, request);
@@ -93,6 +107,7 @@ export class PlacesService {
             this.inFlight.delete(requestKey);
         }
     }
+
     async searchNearbyNormalized(
         payload: PlacesSearchRequest,
     ): Promise<PlaceRecommendation[]> {
@@ -100,9 +115,11 @@ export class PlacesService {
 
         return normalizePlaces(response);
     }
+
     private async fetchNearby(
         payload: PlacesSearchRequest,
         apiKey: string,
+        offset: number,
     ): Promise<GeoapifyPlacesResponse> {
         const {
             latitude,
@@ -127,10 +144,12 @@ export class PlacesService {
             String(this.resultLimit),
         );
 
+        url.searchParams.set('offset', String(offset));
         url.searchParams.set('lang', 'tr');
         url.searchParams.set('apiKey', apiKey);
 
         await this.waitForRequestSlot();
+
         if (!this.requestBudget.tryConsume()) {
             throw new ServiceUnavailableException(
                 'Daily places API request budget reached.',

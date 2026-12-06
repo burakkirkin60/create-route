@@ -75,8 +75,14 @@ test('Builds correct API query parameters', async (t) => {
       assert.equal(url.pathname, '/v2/places');
 
       assert.equal(
-        url.searchParams.get('categories'),
-        'tourism.sights,tourism.attraction',
+        url.searchParams.get('categories')?.split(',').length,
+        25,
+      );
+
+      assert.ok(
+        url.searchParams.get('categories')
+          ?.split(',')
+          .includes('entertainment.museum'),
       );
 
       assert.equal(
