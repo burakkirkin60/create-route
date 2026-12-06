@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import { PlacesRequestBudget } from './places-request-budget.js';
-
+import { PlacesRequestBudgetRepository } from './places-request-budget.repository.js';
 import {
     RECOMMENDED_PLACE_CATEGORIES,
 } from './places-categories.js';
@@ -35,7 +35,7 @@ export class PlacesService {
     private readonly maxRadiusMeters = 50000;
     private readonly requestIntervalMs = 250;
     private readonly maxQueuedRequests = 8;
-    private readonly requestBudget = new PlacesRequestBudget();
+    private readonly requestBudget: PlacesRequestBudget;
 
     private nextRequestAt = 0;
     private queuedRequests = 0;
@@ -49,7 +49,12 @@ export class PlacesService {
 
     constructor(
         private readonly configService: ConfigService,
-    ) { }
+        requestBudgetRepository: PlacesRequestBudgetRepository,
+    ) {
+        this.requestBudget = new PlacesRequestBudget(
+            requestBudgetRepository,
+        );
+    }
 
     async searchNearby(
         payload: PlacesSearchRequest,
@@ -150,7 +155,7 @@ export class PlacesService {
 
         await this.waitForRequestSlot();
 
-        if (!this.requestBudget.tryConsume()) {
+        if (!(await this.requestBudget.tryConsume())) {
             throw new ServiceUnavailableException(
                 'Daily places API request budget reached.',
             );

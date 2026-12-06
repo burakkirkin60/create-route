@@ -12,6 +12,7 @@ import {
 
 import { ConfigService } from '@nestjs/config';
 import { PlacesService } from './places.service.js';
+import type { PlacesRequestBudgetRepository } from './places-request-budget.repository.js';
 import { searchNearbyPages } from './places-pagination.js';
 
 import type {
@@ -30,6 +31,9 @@ function createService(): PlacesService {
         new ConfigService({
             GEOAPIFY_API_KEY: 'test-api-key',
         }),
+        {
+            tryConsume: async () => true,
+        } as unknown as PlacesRequestBudgetRepository,
     );
 }
 

@@ -8,7 +8,13 @@ const EARTH_RADIUS_METERS = 6371000;
 function toRadians(degrees: number): number {
   return degrees * Math.PI / 180;
 }
+function normalizeLongitude(longitude: number): number {
+  if (longitude >= -180 && longitude <= 180) {
+    return longitude;
+  }
 
+  return ((longitude + 180) % 360 + 360) % 360 - 180;
+}
 export function haversineDistanceMeters(
   first: RouteCoordinate,
   second: RouteCoordinate,
@@ -138,8 +144,8 @@ export function sampleRoutePoints(
       (
         segmentLengths[segmentIndex] === 0 ||
         coveredDistance +
-          segmentLengths[segmentIndex] <
-          targetDistance
+        segmentLengths[segmentIndex] <
+        targetDistance
       )
     ) {
       coveredDistance +=
@@ -153,21 +159,22 @@ export function sampleRoutePoints(
 
     const ratio = segmentLength > 0
       ? Math.min(
-          1,
-          Math.max(
-            0,
-            (targetDistance - coveredDistance) /
-              segmentLength,
-          ),
-        )
+        1,
+        Math.max(
+          0,
+          (targetDistance - coveredDistance) /
+          segmentLength,
+        ),
+      )
       : 0;
 
     const start = coordinates[segmentIndex];
     const end = coordinates[segmentIndex + 1];
 
-    const longitude =
-      start[0] + (end[0] - start[0]) * ratio;
-
+    const longitude = normalizeLongitude(
+      start[0] +
+      normalizeLongitude(end[0] - start[0]) * ratio,
+    );
     const latitude =
       start[1] + (end[1] - start[1]) * ratio;
 
@@ -227,8 +234,11 @@ export function calculateDistanceToRoute(
     const longitudeScale =
       Math.cos(referenceLatitude);
 
+    const segmentLongitudeDifference =
+      normalizeLongitude(end[0] - start[0]);
+
     const segmentX =
-      toRadians(end[0] - start[0]) *
+      toRadians(segmentLongitudeDifference) *
       longitudeScale *
       EARTH_RADIUS_METERS;
 
@@ -236,33 +246,40 @@ export function calculateDistanceToRoute(
       toRadians(end[1] - start[1]) *
       EARTH_RADIUS_METERS;
 
+    const midpointLongitude =
+      start[0] + segmentLongitudeDifference / 2;
+
+    const pointLongitudeDifference =
+      segmentLongitudeDifference / 2 +
+      normalizeLongitude(point[0] - midpointLongitude);
+
     const pointX =
-      toRadians(point[0] - start[0]) *
+      toRadians(pointLongitudeDifference) *
       longitudeScale *
       EARTH_RADIUS_METERS;
-
     const pointY =
       toRadians(point[1] - start[1]) *
       EARTH_RADIUS_METERS;
-
     const squaredLength =
       segmentX ** 2 + segmentY ** 2;
 
     const projection = squaredLength > 0
       ? Math.max(
-          0,
-          Math.min(
-            1,
-            (
-              pointX * segmentX +
-              pointY * segmentY
-            ) / squaredLength,
-          ),
-        )
+        0,
+        Math.min(
+          1,
+          (
+            pointX * segmentX +
+            pointY * segmentY
+          ) / squaredLength,
+        ),
+      )
       : 0;
 
     const nearestPoint: RouteCoordinate = [
-      start[0] + (end[0] - start[0]) * projection,
+      normalizeLongitude(
+        start[0] + segmentLongitudeDifference * projection,
+      ),
       start[1] + (end[1] - start[1]) * projection,
     ];
 

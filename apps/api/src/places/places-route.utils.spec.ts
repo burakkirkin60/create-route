@@ -326,3 +326,71 @@ test('Handles repeated coordinates and rejects empty routes', () => {
     RangeError,
   );
 });
+test('Calculates the short distance across the antimeridian', () => {
+  const distance = haversineDistanceMeters(
+    [179.9, 0],
+    [-179.9, 0],
+  );
+
+  assert.ok(Math.abs(distance - 22239) < 10);
+});
+
+test('Samples route points across the antimeridian eastward', () => {
+  const points = sampleRoutePoints([
+    [179.9, 0],
+    [-179.9, 0],
+  ], 10000, 3);
+
+  assert.equal(points.length, 3);
+
+  assert.ok(
+    Math.abs(Math.abs(points[1].longitude) - 180) < 0.000001,
+  );
+});
+
+test('Samples route points across the antimeridian westward', () => {
+  const points = sampleRoutePoints([
+    [-179.9, 0],
+    [179.9, 0],
+  ], 10000, 3);
+
+  assert.equal(points.length, 3);
+
+  assert.ok(
+    Math.abs(Math.abs(points[1].longitude) - 180) < 0.000001,
+  );
+});
+
+test('Calculates distance to a route crossing the antimeridian', () => {
+  const coordinates: RouteCoordinate[] = [
+    [179.9, 0],
+    [-179.9, 0],
+  ];
+
+  const result = calculateDistanceToRoute(
+    [180, 0.01],
+    coordinates,
+  );
+
+  assert.ok(
+    Math.abs(result.distanceFromRouteMeters - 1111.95) < 1,
+  );
+
+  assert.ok(
+    Math.abs(result.distanceFromStartMeters - 11119.49) < 1,
+  );
+});
+
+test('Does not treat Greenwich as near an antimeridian route', () => {
+  const result = calculateDistanceToRoute(
+    [0, 0],
+    [
+      [179.9, 0],
+      [-179.9, 0],
+    ],
+  );
+
+  assert.ok(
+    result.distanceFromRouteMeters > 19000000,
+  );
+});

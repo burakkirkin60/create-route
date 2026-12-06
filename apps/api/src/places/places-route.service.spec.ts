@@ -14,6 +14,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import { PlacesService } from './places.service.js';
+import type { PlacesRequestBudgetRepository } from './places-request-budget.repository.js';
 import { PlacesRouteService } from './places-route.service.js';
 
 import type {
@@ -38,6 +39,9 @@ function createServices() {
     new ConfigService({
       GEOAPIFY_API_KEY: 'test-api-key',
     }),
+    {
+      tryConsume: async () => true,
+    } as unknown as PlacesRequestBudgetRepository,
   );
 
   const routeService = new PlacesRouteService(
