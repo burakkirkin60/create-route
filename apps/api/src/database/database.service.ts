@@ -4,7 +4,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createPool, type Pool } from 'mysql2/promise';
+import {
+  createPool,
+  type Pool,
+  type ResultSetHeader,
+} from 'mysql2/promise';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -22,7 +26,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async onModuleInit(): Promise<void> {
+    async onModuleInit(): Promise<void> {
     await this.ping();
   }
 
@@ -32,5 +36,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 
   async ping(): Promise<void> {
     await this.pool.query('SELECT 1');
+  }
+
+  async execute(
+    sql: string,
+    parameters: (string | number)[] = [],
+  ): Promise<ResultSetHeader> {
+    const [result] = await this.pool.execute<ResultSetHeader>(
+      sql,
+      parameters,
+    );
+
+    return result;
   }
 }
