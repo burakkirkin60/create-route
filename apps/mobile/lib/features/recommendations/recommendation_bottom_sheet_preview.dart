@@ -5,7 +5,9 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
 import '../info_bar/route_info_bar.dart';
 import '../map/city_coordinates.dart';
 import '../map/map_screen.dart';
+import '../places/place_models.dart';
 import 'recommendation_bottom_sheet.dart';
+import 'recommendation_card.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,17 +27,93 @@ class RecommendationPreviewApp extends StatelessWidget {
   static const Color _primaryColor = Color(0xFF234638);
   static const Color _secondaryColor = Color(0xFF64766B);
 
-  static const _places = [
-    ('Mevlâna Müzesi', 'Konya'),
-    ('Ihlara Vadisi', 'Aksaray'),
-    ('Sille', 'Konya'),
-    ('Çatalhöyük', 'Konya'),
-    ('Sultanhanı', 'Aksaray'),
-    ('Tuz Gölü', 'Ankara'),
-    ('Karatay Medresesi', 'Konya'),
-    ('Alâeddin Tepesi', 'Konya'),
-    ('İnce Minareli Medrese', 'Konya'),
-    ('Anadolu Medeniyetleri Müzesi', 'Ankara'),
+  static const _previewPhotoUrl = String.fromEnvironment('PREVIEW_PHOTO_URL');
+
+  static PlaceRecommendation _place({
+    required String id,
+    required String name,
+    String? description,
+    String? photoUrl,
+    String category = 'historical',
+  }) {
+    return PlaceRecommendation(
+      id: id,
+      name: name,
+      latitude: 0,
+      longitude: 0,
+      category: category,
+      categories: [category],
+      distanceFromRouteMeters: 0,
+      distanceFromStartMeters: 0,
+      media: PlaceMedia(
+        description: description,
+        photoUrl: photoUrl,
+      ),
+    );
+  }
+
+  static final _places = [
+    _place(
+      id: '1',
+      name: 'Mevlâna Müzesi',
+      description: 'Konya’nın önemli tarihî ve kültürel '
+          'mekânlarından biridir.',
+      photoUrl: _previewPhotoUrl,
+    ),
+    _place(
+      id: '2',
+      name: 'Ihlara Vadisi',
+      description: 'Doğal güzellikleri ve tarihî kaya kiliseleriyle '
+          'öne çıkan bir vadidir.',
+      category: 'touristic',
+    ),
+    _place(
+      id: '3',
+      name: 'Sille',
+      description: 'Tarihî yapıları ve geleneksel mimarisiyle '
+          'dikkat çeken bir yerleşim yeridir.',
+    ),
+    _place(
+      id: '4',
+      name: 'Çatalhöyük',
+    ),
+    _place(
+      id: '5',
+      name: 'Sultanhanı Kervansarayı',
+      description: 'Selçuklu döneminden kalan tarihî bir kervansaray.',
+      photoUrl: 'invalid-photo-url',
+    ),
+    _place(
+      id: '6',
+      name: 'Tuz Gölü',
+      description: 'Türkiye’nin önemli doğal güzelliklerinden biri.',
+      category: 'touristic',
+    ),
+    _place(
+      id: '7',
+      name: 'Karatay Medresesi',
+      description: 'Selçuklu mimarisinin önemli örneklerinden biridir.',
+    ),
+    _place(
+      id: '8',
+      name: 'Alâeddin Tepesi',
+      description: '',
+    ),
+    _place(
+      id: '9',
+      name: 'İnce Minareli Medrese',
+      description: 'Tarihî taş işçiliği ve mimarisiyle öne çıkan bir yapı.',
+    ),
+    _place(
+      id: '10',
+      name: 'Anadolu Medeniyetleri Müzesi ve '
+          'Tarihî Kültürel Eserler Sergi Alanı',
+      description: 'Anadolu tarihinin farklı dönemlerine ait eserlerin '
+          'sergilendiği önemli bir müzedir. Bu uzun açıklama '
+          'kart bileşeninin farklı ekran boyutlarında düzgün '
+          'görüntülenmesini ve metin taşmalarının önlenmesini '
+          'kontrol etmek amacıyla kullanılmıştır.',
+    ),
   ];
 
   @override
@@ -77,66 +155,9 @@ class RecommendationPreviewApp extends StatelessWidget {
                     RecommendationBottomSheet(
                       itemCount: _places.length,
                       itemBuilder: (context, index) {
-                        final place = _places[index];
-
-                        return Card(
-                          margin: EdgeInsets.zero,
-                          elevation: 0,
-                          color: const Color(0xFFF5F7F3),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: const BorderSide(
-                              color: Color(0xFFDCE4DE),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFDCE7DF),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.account_balance_outlined,
-                                    color: _primaryColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        place.$1,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: _primaryColor,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        place.$2,
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: _secondaryColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: _primaryColor,
-                                ),
-                              ],
-                            ),
-                          ),
+                        return RecommendationCard(
+                          key: ValueKey(_places[index].id),
+                          place: _places[index],
                         );
                       },
                     ),
