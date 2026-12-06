@@ -1,25 +1,30 @@
-export class PlacesRequestBudget {
-  private currentDay = '';
-  private usedRequests = 0;
+import { ServiceUnavailableException } from '@nestjs/common';
 
+import type {
+  PlacesRequestBudgetRepository,
+} from './places-request-budget.repository.js';
+
+export class PlacesRequestBudget {
   constructor(
+    private readonly repository: Pick<
+      PlacesRequestBudgetRepository,
+      'tryConsume'
+    >,
     private readonly dailyLimit = 2500,
   ) {}
 
-  tryConsume(now = new Date()): boolean {
+  async tryConsume(now = new Date()): Promise<boolean> {
     const day = now.toISOString().slice(0, 10);
 
-    if (this.currentDay !== day) {
-      this.currentDay = day;
-      this.usedRequests = 0;
+    try {
+      return await this.repository.tryConsume(
+        day,
+        this.dailyLimit,
+      );
+    } catch {
+      throw new ServiceUnavailableException(
+        'Places API request budget is unavailable.',
+      );
     }
-
-    if (this.usedRequests >= this.dailyLimit) {
-      return false;
-    }
-
-    this.usedRequests++;
-
-    return true;
   }
 }

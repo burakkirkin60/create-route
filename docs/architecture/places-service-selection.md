@@ -246,7 +246,9 @@ The project will initially use the free plan. No paid subscription will be activ
 - The Flutter mobile application calls the internal NestJS API and never embeds or transmits the Geoapify API key directly.
 - Existing Mapbox backend and mobile configuration remains unchanged.
 - Shared credentials must be managed through the team's approved secret store, as described in `docs/engineering/secrets-management.md`.
-- The places feature does not require its own database persistence for the initial implementation.
+- The places feature uses the existing MySQL database to persist its daily Geoapify request budget.
+- The internal safety limit is 2,500 requests per UTC day and is not a guarantee of the provider's remaining credit balance.
+- Requests are blocked when the budget is exhausted or the budget database is unavailable.
 
 ## Dependencies and integration contract
 
@@ -305,7 +307,10 @@ Following the research completed on 2026-12-05, the recommended architecture was
 | Validation | Result |
 | --- | --- |
 | Backend build | Successful |
-| Backend automated tests | 196 passed, 0 failed |
+| Backend automated tests | 208 passed, 0 failed |
+| Persistent MySQL request budget | Verified |
+| Concurrent budget consumption | Verified |
+| Antimeridian regression tests | 5 passed, 0 failed |
 | Flutter automated tests | 76 passed, 0 failed |
 | Android debug APK build | Successful |
 | Android standalone places preview | Successful |

@@ -6,18 +6,27 @@ import { test } from 'node:test';
 import { HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PlacesService } from './places.service.js';
-
+import type { PlacesRequestBudgetRepository } from './places-request-budget.repository.js';
 const validRequest = {
   latitude: 39.9334,
   longitude: 32.8597,
   radiusMeters: 10000,
 };
 
-function createService(apiKey = 'test-api-key') {
+function createService(
+  apiKey = 'test-api-key',
+  tryConsume: PlacesRequestBudgetRepository['tryConsume'] =
+    async () => true,
+) {
+  const repository = {
+    tryConsume,
+  } as PlacesRequestBudgetRepository;
+
   return new PlacesService(
     new ConfigService({
       GEOAPIFY_API_KEY: apiKey,
     }),
+    repository,
   );
 }
 
@@ -470,7 +479,7 @@ test('Blocks provider requests when daily budget is exhausted', async (t) => {
   t.mock.method(
     PlacesRequestBudget.prototype,
     'tryConsume',
-    () => false,
+    async () => false,
   );
 
   const fetchMock = t.mock.method(
@@ -499,7 +508,7 @@ test('Consumes budget only once for identical concurrent requests', async (t) =>
   const budgetMock = t.mock.method(
     PlacesRequestBudget.prototype,
     'tryConsume',
-    () => true,
+    async () => true,
   );
 
   const fetchMock = t.mock.method(
@@ -530,7 +539,7 @@ test('Does not consume budget for invalid requests', async (t) => {
   const budgetMock = t.mock.method(
     PlacesRequestBudget.prototype,
     'tryConsume',
-    () => true,
+    async () => true,
   );
 
   const fetchMock = t.mock.method(
@@ -627,4 +636,28 @@ test('Propagates provider errors during normalization', async (t) => {
     () => service.searchNearbyNormalized(validRequest),
     hasStatus(502),
   );
+});
+test('Blocks provider requests when the budget database fails', async (t) => {
+  const service = createService(
+    'test-api-key',
+    async () => {
+      throw new Error('Database unavailable');
+    },
+  );
+
+  const fetchMock = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => Response.json({
+      type: 'FeatureCollection',
+      features: [],
+    }),
+  );
+
+  await assert.rejects(
+    () => service.searchNearby(validRequest),
+    hasStatus(503),
+  );
+
+  assert.equal(fetchMock.mock.callCount(), 0);
 });

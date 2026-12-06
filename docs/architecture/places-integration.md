@@ -33,7 +33,13 @@ Media enrichment:
 
 Map visualization and route calculation remain the responsibility of the existing Mapbox implementations.
 
-The places feature does not require its own database tables. The existing application database configuration remains unchanged.
+The places feature uses the existing MySQL connection and an `api_usage` table for persistent provider request budgets.
+
+The table is created automatically during module initialization using `CREATE TABLE IF NOT EXISTS`. The database user must have the required CREATE, INSERT, and UPDATE permissions.
+
+The composite primary key consists of `provider` and `usage_date`. Budget consumption uses an atomic conditional UPDATE to prevent the daily request limit from being exceeded.
+
+No additional database dependency or migration framework is required.
 
 ## Environment variables
 
@@ -166,7 +172,10 @@ Optional information may be null. Missing optional information must not invalida
 - Distance-based recommendation ordering.
 - Historical and touristic category filtering.
 - Five-minute in-memory route cache.
-- Request throttling and usage-budget controls.
+- Request throttling and a persistent daily budget of 2,500 Geoapify requests.
+- Atomic MySQL budget consumption to prevent concurrent quota overruns.
+- Fail-closed behavior with HTTP 503 when the budget database is unavailable.
+- Antimeridian-aware route sampling and distance calculations.
 - Request timeouts and provider error handling.
 - Partial result and coverage reporting.
 
@@ -301,7 +310,11 @@ Local validation performed on 2026-12-06:
 | Validation | Result |
 | --- | --- |
 | Backend build | Successful |
-| Dev4 backend automated tests | 196 passed, 0 failed |
+| Dev4 backend automated tests | 208 passed, 0 failed |
+| MySQL table initialization | Successful |
+| MySQL concurrent budget consumption | 2 allowed, 8 blocked |
+| Budget persistence across database connections | Verified |
+| Antimeridian regression tests | 5 passed, 0 failed |
 | Dev4 Flutter service tests | 3 passed, 0 failed |
 | Full Flutter project test suite | 76 passed, 0 failed |
 | Flutter analysis | No errors; informational diagnostics remain |
@@ -353,7 +366,10 @@ It did not verify the complete shared application navigation and map integration
 - Duplicate detection is heuristic and cannot guarantee the identification of every duplicate record.
 - Route coverage depends on sampling, pagination, provider availability, and request limits.
 - Route proximity does not represent additional driving distance or duration.
-- Route cache and request budgets are stored in memory.
+- The route cache is stored in memory.
+- The Geoapify request budget is persisted in MySQL.
+- API instances must share the same database to share the request budget.
+- The application uses UTC days for its internal request budget.
 - Shared provider keys may consume a common usage quota.
 - Provider pricing and usage limits may change.
 
