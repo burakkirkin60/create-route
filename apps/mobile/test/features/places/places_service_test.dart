@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../../lib/features/map/geo_point.dart';
-import '../../lib/features/routing/route_models.dart';
-import '../../lib/features/places/places_service.dart';
+import '../../../lib/features/map/geo_point.dart';
+import '../../../lib/features/routing/route_models.dart';
+import '../../../lib/features/places/places_service.dart';
 
 void main() {
   const route = RouteResult(
