@@ -2,7 +2,6 @@ import { haversineDistanceMeters } from './places-route.utils.js';
 
 import type {
   PlaceRecommendation,
-  RoutePlaceRecommendation,
 } from './places.types.js';
 
 function normalizeText(value: string): string {
@@ -115,16 +114,18 @@ function isDuplicate(
     first.address &&
     second.address &&
     normalizeText(first.address) ===
-      normalizeText(second.address)
+    normalizeText(second.address)
   );
 
   return sameAddress && distance <= 300;
 }
 
-export function deduplicateRoutePlaces(
-  places: RoutePlaceRecommendation[],
-): RoutePlaceRecommendation[] {
-  const unique: RoutePlaceRecommendation[] = [];
+export function deduplicateRoutePlaces<
+  T extends PlaceRecommendation,
+>(
+  places: T[],
+): T[] {
+  const unique: T[] = [];
 
   for (const place of places) {
     const duplicateIndex = unique.findIndex(

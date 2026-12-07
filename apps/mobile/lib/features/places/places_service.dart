@@ -63,6 +63,7 @@ class PlacesService {
     final data = await _post(
       '/places/media',
       {
+        'id': place.id,
         'name': place.name,
         'latitude': place.latitude,
         'longitude': place.longitude,

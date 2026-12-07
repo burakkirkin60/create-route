@@ -1,12 +1,15 @@
+import type { OsmDescription } from './places-osm-description.js';
 import {
   Body,
   Controller,
   HttpCode,
   HttpStatus,
   Post,
+  Logger,
 } from '@nestjs/common';
 
 import { PlacesService } from './places.service.js';
+import { haversineDistanceMeters } from './places-route.utils.js';
 import { PlacesRouteService } from './places-route.service.js';
 import { PlacesEnrichmentService } from './places-enrichment.service.js';
 
@@ -69,9 +72,55 @@ export class PlacesController {
   ): Promise<PlaceMediaInput> {
     const request =
       validatePlaceMediaRequest(payload);
+    let fallbackDescription: OsmDescription | undefined;
+    let mediaLocationHint: string | undefined;
 
-    return this.placesEnrichmentService.enrich(
-      request,
-    );
+    if (
+      request.id &&
+      !request.wikipedia &&
+      !request.wikidata
+    ) {
+      try {
+        const details =
+          await this.placesService.getPlaceDetails(request.id);
+
+        const locationMatches = details && (
+          request.latitude === undefined ||
+          request.longitude === undefined ||
+          haversineDistanceMeters(
+            [request.longitude, request.latitude],
+            [details.longitude, details.latitude],
+          ) <= 500
+        );
+
+        if (details && locationMatches) {
+          mediaLocationHint = details.mediaLocationHint;
+          if (details.description && details.descriptionSourceUrl && details.descriptionLicense && details.descriptionLicenseUrl) {
+            fallbackDescription = {
+              description: details.description,
+              descriptionLanguage: details.descriptionLanguage ?? null,
+              descriptionSourceUrl: details.descriptionSourceUrl,
+              descriptionLicense: details.descriptionLicense,
+              descriptionLicenseUrl: details.descriptionLicenseUrl,
+            };
+          }
+          request.wikipedia ??= details.wikipedia;
+          request.wikidata ??= details.wikidata;
+          request.wikimediaCommons ??= details.wikimediaCommons;
+          request.name ??= details.name;
+          request.latitude ??= details.latitude;
+          request.longitude ??= details.longitude;
+        }
+      } catch {
+        Logger.warn(
+          'Geoapify place details unavailable. Continuing media search.',
+          'PlacesController',
+        );
+      }
+    }
+
+    return fallbackDescription || mediaLocationHint
+      ? this.placesEnrichmentService.enrich(request, { description: fallbackDescription, locationHint: mediaLocationHint })
+      : this.placesEnrichmentService.enrich(request);
   }
 }
