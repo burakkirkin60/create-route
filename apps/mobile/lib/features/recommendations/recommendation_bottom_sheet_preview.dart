@@ -8,6 +8,7 @@ import '../map/map_screen.dart';
 import '../places/place_models.dart';
 import 'recommendation_bottom_sheet.dart';
 import 'recommendation_card.dart';
+import 'recommendation_detour_data.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -116,8 +117,42 @@ class RecommendationPreviewApp extends StatelessWidget {
     ),
   ];
 
+  // Sample calculation data for SCRUM-111 preview only.
+  static RecommendationDetourState _ready(
+    int extraMinutes,
+    int extraMeters, {
+    int? visitMinutes,
+  }) {
+    return RecommendationDetourState.ready(
+      RecommendationDetourMetrics(
+        totalTravelDurationSeconds: (6 * 60 + 17 + extraMinutes) * 60,
+        extraDurationSeconds: extraMinutes * 60,
+        extraDistanceMeters: extraMeters,
+        visitDurationSeconds: visitMinutes == null ? null : visitMinutes * 60,
+      ),
+    );
+  }
+
+  static final _detourStates = <String, RecommendationDetourState>{
+    '1': _ready(25, 18000, visitMinutes: 45),
+    '2': _ready(10, 7500),
+    '3': _ready(5, 3200),
+    '4': const RecommendationDetourState.loading(),
+    '5': _ready(15, 12000),
+    '6': const RecommendationDetourState.error(),
+    '7': _ready(65, 42000),
+    '8': _ready(0, 0),
+    '9': const RecommendationDetourState.pending(),
+    '10': _ready(40, 28000, visitMinutes: 60),
+  };
+
   @override
   Widget build(BuildContext context) {
+    final sortedPlaces = sortRecommendationsByDetour(
+      _places,
+      _detourStates,
+    );
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -142,6 +177,16 @@ class RecommendationPreviewApp extends StatelessWidget {
                   duration: '6 sa 17 dk',
                 ),
               ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Önizleme – Örnek hesaplama verileri',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _secondaryColor,
+                  ),
+                ),
+              ),
               Expanded(
                 child: Stack(
                   fit: StackFit.expand,
@@ -153,11 +198,15 @@ class RecommendationPreviewApp extends StatelessWidget {
                       bottomPadding: 100,
                     ),
                     RecommendationBottomSheet(
-                      itemCount: _places.length,
+                      itemCount: sortedPlaces.length,
                       itemBuilder: (context, index) {
+                        final place = sortedPlaces[index];
+
                         return RecommendationCard(
-                          key: ValueKey(_places[index].id),
-                          place: _places[index],
+                          key: ValueKey(place.id),
+                          place: place,
+                          detourState: _detourStates[place.id] ??
+                              const RecommendationDetourState.pending(),
                         );
                       },
                     ),
