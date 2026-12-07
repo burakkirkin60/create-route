@@ -2,7 +2,7 @@
 
 Create Route is a Flutter mobile application for planning road trips between cities in Türkiye. Users can choose an origin and destination, view the route on a map, discover historic and tourist places along the route, and add one place as a waypoint while seeing the updated driving time and distance.
 
-The repository contains the Flutter mobile client, a NestJS API written in TypeScript, and a MySQL database for application data. Map, routing, and places providers are still under review; provider-specific API keys have not been selected.
+The repository contains the Flutter mobile client, a NestJS API written in TypeScript, and a MySQL database for application data. Mapbox is used for maps and routing, and Geoapify (with Wikipedia/Wikimedia enrichment) for places; provider API keys stay on each developer's machine and are never committed.
 
 ## Repository structure
 
@@ -117,7 +117,7 @@ Map and routing both use Mapbox, with separate tokens in separate places:
 - **Mobile map:** the app reads a public access token (`ACCESS_TOKEN`, starts with `pk.`) from the ignored `apps/mobile/.env.json` at build time; see the [mobile setup guide](apps/mobile/README.md#mapbox-setup).
 - **Routing (API):** the API reads `MAPBOX_ACCESS_TOKEN` from the ignored `apps/api/.env` and calls the Mapbox Directions API on the server, so this token never ships in the app. Without it, `POST /routes/calculate` returns HTTP 503.
 
-The places provider has not been selected yet. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings, with `MAPBOX_ACCESS_TOKEN` left empty. Copy it to `apps/api/.env` and fill in your own values; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
+Places come from Geoapify through the API; the mobile app needs no Geoapify key. The API's `apps/api/.env.example` contains placeholders for local MySQL and server settings and leaves `MAPBOX_ACCESS_TOKEN`, `GEOAPIFY_API_KEY` and `WIKIMEDIA_CONTACT` empty. The API creates an `api_usage` table on startup to keep the daily Geoapify request budget across restarts. Copy it to `apps/api/.env` and fill in your own values; the repository ignores local `.env` files and allows sanitized `.env.example` templates.
 
 Use an approved secret store for shared or production credentials. Never commit real API keys, database passwords, signing keys, or production credentials.
 
@@ -134,6 +134,8 @@ Use an approved secret store for shared or production credentials. Never commit 
 - [Project structure and naming](docs/architecture/project-structure.md)
 - [Map service selection](docs/architecture/map-service-selection.md)
 - [Routing service selection](docs/architecture/routing-service-selection.md)
+- [Places service selection](docs/architecture/places-service-selection.md)
+- [Places integration](docs/architecture/places-integration.md)
 - [Coding standards and dependency management](docs/engineering/coding-standards.md)
 - [Secrets management](docs/engineering/secrets-management.md)
 - [Contributing, branches, pull requests, and merges](CONTRIBUTING.md)
