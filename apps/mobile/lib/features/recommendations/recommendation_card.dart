@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../places/place_models.dart';
 import 'recommendation_detour_data.dart';
 import 'recommendation_detour_section.dart';
+import 'recommendation_add_button.dart';
+import 'recommendation_selection_controller.dart';
 
 /// Reusable tourist recommendation card for SCRUM-110.
 class RecommendationCard extends StatelessWidget {
@@ -10,10 +12,11 @@ class RecommendationCard extends StatelessWidget {
     super.key,
     required this.place,
     this.detourState = const RecommendationDetourState.pending(),
+    this.selectionController,
   });
-
   final PlaceRecommendation place;
   final RecommendationDetourState detourState;
+  final RecommendationSelectionController? selectionController;
   static const Color _primaryColor = Color(0xFF234638);
   static const Color _secondaryColor = Color(0xFF64766B);
 
@@ -150,6 +153,13 @@ class RecommendationCard extends StatelessWidget {
                 RecommendationDetourSection(
                   state: detourState,
                 ),
+                if (selectionController != null) ...[
+                  const SizedBox(height: 12),
+                  RecommendationAddButton(
+                    place: place,
+                    controller: selectionController!,
+                  ),
+                ],
                 if (photoCredit.isNotEmpty &&
                     _isValidPhotoUrl(place.media.photoUrl)) ...[
                   const SizedBox(height: 8),
