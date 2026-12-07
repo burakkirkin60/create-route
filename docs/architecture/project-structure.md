@@ -16,6 +16,7 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 │   │   │   ├── database/
 │   │   │   │   ├── database.module.ts
 │   │   │   │   └── database.service.ts
+│   │   │   ├── places/
 │   │   │   ├── routes/
 │   │   │   │   ├── routes.controller.ts
 │   │   │   │   ├── routes.module.ts
@@ -43,7 +44,10 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 │       │   │   └── config/
 │       │   ├── features/
 │       │   │   ├── city_selection/
+│       │   │   ├── info_bar/
 │       │   │   ├── map/
+│       │   │   ├── places/
+│       │   │   ├── recommendations/
 │       │   │   ├── routing/
 │       │   │   └── splash/
 │       │   └── main.dart
@@ -65,7 +69,7 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 └── README.md
 ```
 
-Flutter native platform folders (`android/` and `ios/`) are committed, so a fresh clone does not need `flutter create`. The backend uses NestJS and TypeScript; MySQL is the selected database. The API currently has a database-backed health endpoint and the `POST /routes/calculate` route endpoint (Mapbox Directions).
+Flutter native platform folders (`android/` and `ios/`) are committed, so a fresh clone does not need `flutter create`. The backend uses NestJS and TypeScript; MySQL is the selected database. The API currently has a database-backed health endpoint and the `POST /routes/calculate` route endpoint (Mapbox Directions), and the `/places/*` endpoints (Geoapify).
 
 ## Mobile organization
 
