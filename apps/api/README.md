@@ -47,6 +47,8 @@ The local settings are loaded from `.env`:
 | `DB_NAME` | Database created by Compose | `create_route` |
 | `MYSQL_ROOT_PASSWORD` | Local MySQL root password for Compose | See `.env.example` |
 | `MAPBOX_ACCESS_TOKEN` | Mapbox token used by the server to call the Directions API | Empty; set your own token |
+| `GEOAPIFY_API_KEY` | Geoapify Places API key used by the server | Empty; set your own key |
+| `WIKIMEDIA_CONTACT` | Contact address sent to Wikimedia APIs (not a secret) | Empty; set a project contact |
 
 The sample values are for local development only. Replace them locally as needed; do not use them in shared or production environments. Keep `.env` out of version control and commit only sanitized `.env.example` files.
 
@@ -71,3 +73,5 @@ The sample values are for local development only. Replace them locally as needed
 Add further product routes and the database schema after their requirements are agreed.
 
 See [Coding Standards and Dependency Management](../../docs/engineering/coding-standards.md) and [Secrets Management](../../docs/engineering/secrets-management.md) for repository-wide guidance.
+
+`POST /places/nearby`, `POST /places/nearby/normalized`, `POST /places/along-route` and `POST /places/media` return tourist places from Geoapify, enriched with Wikipedia/Wikimedia descriptions and photos. They need `GEOAPIFY_API_KEY`. Geoapify calls are limited per UTC day by a counter stored in the MySQL `api_usage` table (created on startup); if the budget is used up or the database cannot be reached, the API stops calling Geoapify. Request and response formats are in [Places integration](../../docs/architecture/places-integration.md).
