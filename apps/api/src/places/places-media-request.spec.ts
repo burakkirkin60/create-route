@@ -137,3 +137,25 @@ test('Ignores user-provided media and license information', () => {
   assert.equal(result.photoLicenseUrl, null);
   assert.equal(result.photoSourceUrl, null);
 });
+
+test('Accepts optional Geoapify place ID', () => {
+  const result = validatePlaceMediaRequest({
+    id: 'test-place',
+  });
+
+  assert.equal(result.id, 'test-place');
+});
+
+test('Rejects invalid Geoapify place IDs in media requests', () => {
+  for (const id of [
+    'invalid|id',
+    'https://example.com',
+    'a'.repeat(513),
+    123,
+  ]) {
+    assert.throws(
+      () => validatePlaceMediaRequest({ id }),
+      BadRequestException,
+    );
+  }
+});
