@@ -1,3 +1,4 @@
+import { osmDescription, geoapifyMediaLocation } from './places-osm-description.js';
 import {
     BadGatewayException,
     BadRequestException,
@@ -15,7 +16,7 @@ import {
 } from './places-categories.js';
 
 import { normalizePlaces } from './places.mapper.js';
-
+import { deduplicateRoutePlaces } from './places-quality.js';
 import type {
     GeoapifyPlacesResponse,
     PlacesSearchRequest,
@@ -118,7 +119,64 @@ export class PlacesService {
     ): Promise<PlaceRecommendation[]> {
         const response = await this.searchNearby(payload);
 
-        return normalizePlaces(response);
+        return deduplicateRoutePlaces(
+            normalizePlaces(response),
+        );
+    }
+
+    async getPlaceDetails(
+        id: string,
+    ): Promise<(PlaceRecommendation & { descriptionSourceUrl?: string | null; descriptionLanguage?: string | null; descriptionLicense?: string | null; descriptionLicenseUrl?: string | null; mediaLocationHint?: string }) | null> {
+        if (!/^[a-zA-Z0-9_-]{1,512}$/.test(id)) {
+            throw new BadRequestException(
+                'Invalid Geoapify place ID.',
+            );
+        }
+
+        const apiKey = this.configService
+            .get<string>('GEOAPIFY_API_KEY')
+            ?.trim();
+
+        if (!apiKey) {
+            throw new ServiceUnavailableException(
+                'Geoapify API key is not configured on the server.',
+            );
+        }
+
+        const url = new URL(
+            'https://api.geoapify.com/v2/place-details',
+        );
+
+        url.searchParams.set('id', id);
+        url.searchParams.set('features', 'details');
+        url.searchParams.set('lang', 'tr');
+        url.searchParams.set('apiKey', apiKey);
+
+        const response = await this.fetchGeoapify(url);
+
+        const features = response.features.filter(feature => {
+            const item = feature as {
+                properties?: {
+                    feature_type?: unknown;
+                };
+            } | null;
+
+            return item?.properties?.feature_type === 'details';
+        });
+
+        const places = normalizePlaces({
+            type: 'FeatureCollection',
+            features,
+        });
+
+        if (places.length !== 1) return null;
+        const place = places[0];
+        if (this.configService.get<string>('PLACES_EXTRA_MEDIA') === 'true' && features.length === 1) {
+            const description = osmDescription(features[0]);
+            const mediaLocationHint = geoapifyMediaLocation(features[0]);
+            return { ...place, ...(description ?? {}), ...(mediaLocationHint ? { mediaLocationHint } : {}) };
+        }
+        return place;
     }
 
     private async fetchNearby(
@@ -153,6 +211,12 @@ export class PlacesService {
         url.searchParams.set('lang', 'tr');
         url.searchParams.set('apiKey', apiKey);
 
+        return this.fetchGeoapify(url);
+    }
+
+    private async fetchGeoapify(
+        url: URL,
+    ): Promise<GeoapifyPlacesResponse> {
         await this.waitForRequestSlot();
 
         if (!(await this.requestBudget.tryConsume())) {
