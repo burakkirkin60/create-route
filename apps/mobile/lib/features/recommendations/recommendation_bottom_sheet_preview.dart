@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     show MapboxOptions;
 
-import '../info_bar/route_info_bar.dart';
+import '../info_bar/route_info_bar_data.dart';
+import '../routing/route_models.dart';
+import 'recommendation_selection_controller.dart';
 import '../map/city_coordinates.dart';
 import '../map/map_screen.dart';
 import '../places/place_models.dart';
@@ -22,9 +24,15 @@ void main() {
   runApp(const RecommendationPreviewApp());
 }
 
-class RecommendationPreviewApp extends StatelessWidget {
+class RecommendationPreviewApp extends StatefulWidget {
   const RecommendationPreviewApp({super.key});
 
+  @override
+  State<RecommendationPreviewApp> createState() =>
+      _RecommendationPreviewAppState();
+}
+
+class _RecommendationPreviewAppState extends State<RecommendationPreviewApp> {
   static const Color _primaryColor = Color(0xFF234638);
   static const Color _secondaryColor = Color(0xFF64766B);
 
@@ -146,13 +154,99 @@ class RecommendationPreviewApp extends StatelessWidget {
     '10': _ready(40, 28000, visitMinutes: 60),
   };
 
+  late final RecommendationSelectionController _selectionController;
+
   @override
-  Widget build(BuildContext context) {
-    final sortedPlaces = sortRecommendationsByDetour(
-      _places,
-      _detourStates,
+  void initState() {
+    super.initState();
+
+    final origin = cityCoordinates['Antalya']!;
+    final destination = cityCoordinates['Ankara']!;
+
+    _selectionController = RecommendationSelectionController(
+      initialRoute: RouteResult(
+        originCity: 'Antalya',
+        destinationCity: 'Ankara',
+        origin: origin,
+        destination: destination,
+        distanceMeters: 550000,
+        durationSeconds: 22620,
+        geometryPoints: [origin, destination],
+      ),
+      onAddPlace: _simulateAddPlace,
+    );
+  }
+
+  /// Simulated calculation for SCRUM-112 preview only.
+  Future<RouteResult> _simulateAddPlace(
+    PlaceRecommendation place,
+    RouteResult currentRoute,
+  ) async {
+    await Future<void>.delayed(
+      const Duration(seconds: 2),
     );
 
+    final metrics = _detourStates[place.id]?.metrics;
+
+    if (metrics == null) {
+      throw StateError(
+        'Sample route calculation failed.',
+      );
+    }
+
+    return RouteResult(
+      originCity: currentRoute.originCity,
+      destinationCity: currentRoute.destinationCity,
+      origin: currentRoute.origin,
+      destination: currentRoute.destination,
+      distanceMeters: currentRoute.distanceMeters + metrics.extraDistanceMeters,
+      durationSeconds:
+          currentRoute.durationSeconds + metrics.extraDurationSeconds,
+      geometryPoints: currentRoute.geometryPoints,
+    );
+  }
+
+  /// Refreshes simulated card values using the current
+  /// preview route. This is not a real routing calculation.
+  Map<String, RecommendationDetourState> _currentPreviewStates() {
+    final currentRoute = _selectionController.currentRoute;
+
+    return _detourStates.map((id, state) {
+      final metrics = state.metrics;
+
+      if (metrics == null) {
+        return MapEntry(id, state);
+      }
+
+      final added = _selectionController.isAdded(id);
+
+      final extraSeconds = added ? 0 : metrics.extraDurationSeconds;
+
+      final extraMeters = added ? 0 : metrics.extraDistanceMeters;
+
+      return MapEntry(
+        id,
+        RecommendationDetourState.ready(
+          RecommendationDetourMetrics(
+            totalTravelDurationSeconds:
+                currentRoute.durationSeconds + extraSeconds,
+            extraDurationSeconds: extraSeconds,
+            extraDistanceMeters: extraMeters,
+            visitDurationSeconds: metrics.visitDurationSeconds,
+          ),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _selectionController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -170,11 +264,17 @@ class RecommendationPreviewApp extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: RouteInfoBar(
-                  distance: '550.0 km',
-                  duration: '6 sa 17 dk',
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: ListenableBuilder(
+                  listenable: _selectionController,
+                  builder: (context, child) {
+                    return RouteInfoBarData(
+                      result: _selectionController.currentRoute,
+                      isLoading: _selectionController.isLoading,
+                      hasError: _selectionController.hasError,
+                    );
+                  },
                 ),
               ),
               const Padding(
@@ -197,16 +297,29 @@ class RecommendationPreviewApp extends StatelessWidget {
                       topPadding: 24,
                       bottomPadding: 100,
                     ),
-                    RecommendationBottomSheet(
-                      itemCount: sortedPlaces.length,
-                      itemBuilder: (context, index) {
-                        final place = sortedPlaces[index];
+                    ListenableBuilder(
+                      listenable: _selectionController,
+                      builder: (context, child) {
+                        final states = _currentPreviewStates();
 
-                        return RecommendationCard(
-                          key: ValueKey(place.id),
-                          place: place,
-                          detourState: _detourStates[place.id] ??
-                              const RecommendationDetourState.pending(),
+                        final sortedPlaces = sortRecommendationsByDetour(
+                          _places,
+                          states,
+                        );
+
+                        return RecommendationBottomSheet(
+                          itemCount: sortedPlaces.length,
+                          itemBuilder: (context, index) {
+                            final place = sortedPlaces[index];
+
+                            return RecommendationCard(
+                              key: ValueKey(place.id),
+                              place: place,
+                              detourState: states[place.id] ??
+                                  const RecommendationDetourState.pending(),
+                              selectionController: _selectionController,
+                            );
+                          },
                         );
                       },
                     ),
