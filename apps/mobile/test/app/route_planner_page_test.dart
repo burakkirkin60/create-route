@@ -5,6 +5,7 @@ import 'package:create_route/app/state/route_planner_controller.dart';
 import 'package:create_route/app/state/route_planner_scope.dart';
 import 'package:create_route/features/city_selection/city_selection_screen.dart';
 import 'package:create_route/features/map/geo_point.dart';
+import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/recommendations/recommendation_add_button.dart';
 import 'package:create_route/features/routing/route_models.dart';
@@ -66,6 +67,11 @@ void main() {
 
     expect(find.text('480.0 km'), findsOneWidget);
     expect(find.text('5 sa 0 dk'), findsOneWidget);
+
+    final map = tester.widget<MapScreen>(find.byType(MapScreen));
+    expect(map.origin, _route.origin);
+    expect(map.destination, _route.destination);
+    expect(map.routeGeometry, _route.geometryPoints);
     expect(
       find.text('Rota çevresindeki mekânlar aranıyor...', skipOffstage: false),
       findsOneWidget,

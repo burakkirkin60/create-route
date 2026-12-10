@@ -65,6 +65,7 @@ class RoutePlannerPage extends StatelessWidget {
                   MapScreen(
                     origin: route?.origin,
                     destination: route?.destination,
+                    routeGeometry: route?.geometryPoints ?? const [],
                     topPadding: 24,
                     bottomPadding: 100,
                     hasAccessToken: hasMapAccessToken,
