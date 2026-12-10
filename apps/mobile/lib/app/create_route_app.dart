@@ -1,40 +1,98 @@
 import 'package:flutter/material.dart';
 
+import '../core/config/api_config.dart';
 import '../features/city_selection/city_selection_screen.dart';
-import '../features/map/city_coordinates.dart';
-import '../features/map/map_screen.dart';
+import '../features/places/places_service.dart';
+import '../features/routing/route_service.dart';
 import '../features/splash/splash_screen.dart';
+import 'route_planner_page.dart';
+import 'state/route_planner_controller.dart';
+import 'state/route_planner_scope.dart';
 
-class CreateRouteApp extends StatelessWidget {
-  const CreateRouteApp({super.key});
+/// Root widget. Owns the shared [RoutePlannerController] and the API
+/// services, and keeps the controller above [MaterialApp] so every screen
+/// reads the same state across navigation.
+class CreateRouteApp extends StatefulWidget {
+  const CreateRouteApp({
+    super.key,
+    this.calculateRoute,
+    this.loadPlaces,
+  });
+
+  /// Replaces the HTTP route service; used by tests.
+  final RouteCalculator? calculateRoute;
+
+  /// Replaces the HTTP places service; used by tests.
+  final RoutePlacesLoader? loadPlaces;
+
+  @override
+  State<CreateRouteApp> createState() => _CreateRouteAppState();
+}
+
+class _CreateRouteAppState extends State<CreateRouteApp> {
+  RouteService? _routeService;
+  PlacesService? _placesService;
+  late final RoutePlannerController _planner;
+
+  @override
+  void initState() {
+    super.initState();
+
+    var calculateRoute = widget.calculateRoute;
+    if (calculateRoute == null) {
+      final service = RouteService(baseUrl: apiBaseUrl);
+      _routeService = service;
+      calculateRoute = service.calculateRouteForSelection;
+    }
+
+    var loadPlaces = widget.loadPlaces;
+    if (loadPlaces == null) {
+      final service = PlacesService(baseUrl: apiBaseUrl);
+      _placesService = service;
+      loadPlaces = (route) => service.fetchForRoute(route);
+    }
+
+    _planner = RoutePlannerController(
+      calculateRoute: calculateRoute,
+      loadPlaces: loadPlaces,
+    );
+  }
+
+  @override
+  void dispose() {
+    _planner.dispose();
+    _routeService?.close();
+    _placesService?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Create Route',
-      // Flow: SplashScreen -> CitySelectionScreen -> MapScreen.
-      // Navigation is temporary until it is agreed with Dev5.
-      home: SplashScreen(
-        // Builder gives a context below MaterialApp, so Navigator works.
-        nextPage: Builder(
-          builder: (context) => CitySelectionScreen(
-            onRouteRequested: (selection) async {
-              final origin = cityCoordinates[selection.startCity];
-              final destination = cityCoordinates[selection.destinationCity];
-              if (origin == null || destination == null) {
-                // CitySelectionScreen catches this and shows an error.
-                throw StateError('No coordinates for the selected cities.');
-              }
+    return RoutePlannerScope(
+      controller: _planner,
+      child: MaterialApp(
+        title: 'Create Route',
+        // Flow: SplashScreen -> CitySelectionScreen -> RoutePlannerPage.
+        home: SplashScreen(
+          // Builder gives a context below MaterialApp, so Navigator works.
+          nextPage: Builder(
+            builder: (context) => CitySelectionScreen(
+              onSelectionChanged: _planner.updateSelection,
+              onRouteRequested: (selection) async {
+                _planner.updateSelection(selection);
+                // Throws on failure; CitySelectionScreen shows the error.
+                final route = await _planner.calculateRoute();
+                if (route == null || !context.mounted) return;
 
-              // Not awaited: the button should stop loading once the map
-              // screen opens, not when the user comes back.
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      MapScreen(origin: origin, destination: destination),
-                ),
-              );
-            },
+                // Not awaited: the button should stop loading once the map
+                // page opens, not when the user comes back.
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RoutePlannerPage(),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
