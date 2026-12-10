@@ -661,3 +661,149 @@ test('Blocks provider requests when the budget database fails', async (t) => {
 
   assert.equal(fetchMock.mock.callCount(), 0);
 });
+test('Removes duplicate nearby places with different provider IDs', async (t) => {
+  const service = createService();
+
+  const firstPlace = {
+    properties: {
+      place_id: 'mevlana-building',
+      name: 'Mevlana Museum',
+      lat: 37.8706776,
+      lon: 32.5049646,
+      categories: ['entertainment.museum'],
+      wiki_and_media: {
+        wikidata: 'Q902957',
+      },
+    },
+  };
+
+  const secondPlace = {
+    properties: {
+      ...firstPlace.properties,
+      place_id: 'mevlana-point',
+      lat: 37.870962,
+      lon: 32.5057106,
+    },
+  };
+
+  const differentPlace = {
+    properties: {
+      place_id: 'different-museum',
+      name: 'Different Museum',
+      lat: 37.871,
+      lon: 32.506,
+      categories: ['entertainment.museum'],
+      wiki_and_media: {
+        wikidata: 'Q123456',
+      },
+    },
+  };
+
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => Response.json({
+      type: 'FeatureCollection',
+      features: [
+        firstPlace,
+        secondPlace,
+        differentPlace,
+      ],
+    }),
+  );
+
+  const result =
+    await service.searchNearbyNormalized(validRequest);
+
+  assert.equal(result.length, 2);
+
+  assert.equal(
+    result.filter(
+      place => place.wikidata === 'Q902957',
+    ).length,
+    1,
+  );
+
+  assert.ok(
+    result.some(
+      place => place.id === 'different-museum',
+    ),
+  );
+});
+
+test('Retrieves Geoapify place details', async (t) => {
+  const service = createService();
+
+  const fetchMock = t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string) => {
+      const url = new URL(input);
+
+      assert.equal(url.pathname, '/v2/place-details');
+      assert.equal(url.searchParams.get('id'), 'test-place');
+      assert.equal(url.searchParams.get('features'), 'details');
+
+      return Response.json({
+        type: 'FeatureCollection',
+        features: [
+          {
+            properties: {
+              feature_type: 'details',
+              place_id: 'test-place',
+              name: 'Test Museum',
+              lat: 37.87,
+              lon: 32.50,
+              wiki_and_media: {
+                wikidata: 'Q902957',
+              },
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  const result = await service.getPlaceDetails('test-place');
+
+  assert.ok(result);
+  assert.equal(result.wikidata, 'Q902957');
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('Rejects invalid Geoapify detail IDs', async (t) => {
+  const service = createService();
+
+  const fetchMock = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => Response.json({}),
+  );
+
+  await assert.rejects(
+    () => service.getPlaceDetails('invalid|id'),
+    hasStatus(400),
+  );
+
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('Applies daily budget to Geoapify detail requests', async (t) => {
+  const service = createService(
+    'test-api-key',
+    async () => false,
+  );
+
+  const fetchMock = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => Response.json({}),
+  );
+
+  await assert.rejects(
+    () => service.getPlaceDetails('test-place'),
+    hasStatus(503),
+  );
+
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
