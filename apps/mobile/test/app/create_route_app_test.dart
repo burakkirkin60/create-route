@@ -5,7 +5,7 @@ import 'package:create_route/features/map/city_coordinates.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/routing/route_models.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 RouteResult _routeFor(RouteCitySelection selection) {

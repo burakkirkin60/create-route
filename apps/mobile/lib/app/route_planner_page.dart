@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/config/mapbox_config.dart';
 import '../features/info_bar/route_info_bar_data.dart';

@@ -21,6 +21,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       user: config.get<string>('DB_USER') ?? 'create_route',
       password: config.get<string>('DB_PASSWORD') ?? '',
       database: config.get<string>('DB_NAME') ?? 'create_route',
+      allowPublicKeyRetrieval: config.get<string>('DB_ALLOW_PUBLIC_KEY_RETRIEVAL') === 'true',
       waitForConnections: true,
       connectionLimit: 10,
     });
