@@ -39,7 +39,9 @@ Create Route is a monorepo: the Flutter mobile client, NestJS API, and MySQL loc
 │       ├── integration_test/
 │       ├── lib/
 │       │   ├── app/
-│       │   │   └── create_route_app.dart
+│       │   │   ├── state/          (shared app state: RoutePlannerController)
+│       │   │   ├── create_route_app.dart
+│       │   │   └── route_planner_page.dart
 │       │   ├── core/
 │       │   │   └── config/
 │       │   ├── features/
@@ -75,6 +77,7 @@ Flutter native platform folders (`android/` and `ios/`) are committed, so a fres
 
 - Keep app startup in `lib/main.dart`; it should delegate to the app shell.
 - Put app-level composition and navigation under `lib/app/`.
+- Keep state shared across screens in `lib/app/state/` as a `ChangeNotifier` controller exposed through an `InheritedNotifier` scope (`RoutePlannerScope.of` / `.read`). Features stay independent of each other; the app layer connects them.
 - Put reusable client-wide concerns under `lib/core/` only when needed.
 - Give each product capability its own folder under `lib/features/`.
 - Keep feature-specific UI, models, and data access within that feature until they have a concrete reason to be shared.

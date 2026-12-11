@@ -1,3 +1,5 @@
+import type { MediaDiagnostics } from './places-media-diagnostics.js';
+
 export interface WikimediaPhoto {
     title: string;
     photoUrl: string;
@@ -126,12 +128,15 @@ export function buildWikimediaUrl(
 
 export function parseWikimediaResponse(
     rawData: unknown,
+    diagnostics?: MediaDiagnostics,
 ): WikimediaPhoto | null {
+    const reject = (reason: string): null => { diagnostics?.count(`commons.${reason}`); return null; };
+    diagnostics?.count('commons.photo_candidates');
     const data = asRecord(rawData);
     const query = asRecord(data?.query);
 
     if (!query || !Array.isArray(query.pages)) {
-        return null;
+        return reject('no_page');
     }
 
     const page = asRecord(query.pages[0]);
@@ -142,13 +147,13 @@ export function parseWikimediaResponse(
         page.invalid === true ||
         !Array.isArray(page.imageinfo)
     ) {
-        return null;
+        return reject('missing_imageinfo');
     }
 
     const info = asRecord(page.imageinfo[0]);
 
     if (!info) {
-        return null;
+        return reject('missing_imageinfo');
     }
 
     const title = readString(page.title);
@@ -163,7 +168,7 @@ export function parseWikimediaResponse(
         !mime ||
         !['image/jpeg', 'image/png', 'image/webp'].includes(mime)
     ) {
-        return null;
+        return reject('invalid_image_format_or_url');
     }
 
     if (
@@ -173,7 +178,7 @@ export function parseWikimediaResponse(
         ) ||
         !isTrustedUrl(photoSourceUrl, 'commons.wikimedia.org')
     ) {
-        return null;
+        return reject('untrusted_url');
     }
 
     const metadata = asRecord(info.extmetadata);
@@ -218,7 +223,11 @@ export function parseWikimediaResponse(
         restrictions ||
         !isSupportedLicense(photoLicenseUrl)
     ) {
-        return null;
+        if (!artist) diagnostics?.count('commons.missing_artist');
+        if (!photoLicense || !photoLicenseUrl) diagnostics?.count('commons.missing_license_metadata');
+        if (restrictions) diagnostics?.count('commons.explicit_restrictions');
+        if (photoLicenseUrl && !isSupportedLicense(photoLicenseUrl)) diagnostics?.count('commons.unsupported_license');
+        return reject('license_or_attribution_rejected');
     }
 
     const photoAuthor = plainText(
@@ -228,9 +237,10 @@ export function parseWikimediaResponse(
     );
 
     if (!photoAuthor) {
-        return null;
+        return reject('empty_author');
     }
 
+    diagnostics?.count('commons.photo_accepted');
     return {
         title,
         photoUrl,
@@ -301,6 +311,7 @@ function normalizeCategoryWords(
 export function parseWikimediaCategoryResponse(
     rawData: unknown,
     reference: string,
+    diagnostics?: MediaDiagnostics,
 ): WikimediaPhoto | null {
     const data = asRecord(rawData);
     const query = asRecord(data?.query);
@@ -309,6 +320,7 @@ export function parseWikimediaCategoryResponse(
         !query ||
         !Array.isArray(query.pages)
     ) {
+        diagnostics?.count('commons.category_empty_or_invalid');
         return null;
     }
 
@@ -325,6 +337,7 @@ export function parseWikimediaCategoryResponse(
     }
 
     for (const item of query.pages.slice(0, 12)) {
+        diagnostics?.count('commons.category_candidates');
         const page = asRecord(item);
         const title = readString(page?.title);
 
@@ -336,11 +349,40 @@ export function parseWikimediaCategoryResponse(
             title.replace(/^File:/i, ''),
         );
 
-        const matches = categoryWords.every(
-            word => fileWords.includes(word),
+        const excludedWords = [
+          'map', 'drawing', 'diagram', 'plan',
+          'decoration', 'coin', 'painting',
+          'illustration', 'reconstruction',
+        ];
+
+        if (fileWords.some(word =>
+          excludedWords.includes(word) &&
+          !categoryWords.includes(word),
+        )) {
+          continue;
+        }
+
+        const exactMatch = categoryWords.every(
+          word => fileWords.includes(word),
         );
 
+        const coreWords = categoryWords.filter(word =>
+          !['ruins', 'exterior', 'exteriors'].includes(word),
+        );
+
+        const compactTitle = fileWords.join('');
+
+        const compactMatch =
+          coreWords.length >= 3 &&
+          coreWords.every(word =>
+            word.length >= 4 &&
+            compactTitle.includes(word),
+          );
+
+        const matches = exactMatch || compactMatch;
+
         if (!matches) {
+            diagnostics?.count('commons.category_name_mismatch');
             continue;
         }
 
@@ -348,7 +390,7 @@ export function parseWikimediaCategoryResponse(
             query: {
                 pages: [item],
             },
-        });
+        }, diagnostics);
 
         if (photo) {
             return photo;
@@ -460,4 +502,38 @@ export function parseWikimediaSubcategories(
     }
 
     return Array.from(categories).slice(0, 2);
+}
+
+export function nextWikimediaCategoryPage(
+  currentUrl: URL,
+  rawData: unknown,
+): URL | null {
+  const data = asRecord(rawData);
+  const continuation = asRecord(data?.continue);
+
+  const token = readString(
+    continuation?.gcmcontinue,
+  );
+
+  const generalToken = readString(
+    continuation?.continue,
+  );
+
+  if (
+    !token ||
+    token.length > 1024 ||
+    (generalToken && generalToken.length > 1024)
+  ) {
+    return null;
+  }
+
+  const url = new URL(currentUrl.toString());
+
+  url.searchParams.set('gcmcontinue', token);
+
+  if (generalToken) {
+    url.searchParams.set('continue', generalToken);
+  }
+
+  return url;
 }

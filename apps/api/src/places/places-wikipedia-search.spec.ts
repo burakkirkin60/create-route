@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import {
   buildWikipediaGeoSearchUrl,
   findWikipediaReference,
+  buildWikipediaNameSearchUrl,
+  findWikipediaNameReference,
 } from './places-wikipedia-search.js';
 
 function createPage(
@@ -176,4 +178,143 @@ test('Handles empty and malformed search results', () => {
       null,
     );
   }
+});
+test('Matches Turkish names with different accents', () => {
+  assert.equal(
+    findWikipediaReference(
+      createResponse([
+        createPage({
+          title: 'Mevlânâ Müzesi',
+        }),
+      ]),
+      'Mevlana Muzesi',
+    ),
+    'tr:Mevlânâ Müzesi',
+  );
+});
+
+test('Matches Turkish names without dotted characters', () => {
+  assert.equal(
+    findWikipediaReference(
+      createResponse([
+        createPage({
+          title: 'İnce Minare Müzesi',
+        }),
+      ]),
+      'Ince Minare Muzesi',
+    ),
+    'tr:İnce Minare Müzesi',
+  );
+});
+
+test('Rejects ambiguous accent-normalized matches', () => {
+  assert.equal(
+    findWikipediaReference(
+      createResponse([
+        createPage({
+          title: 'Mevlâna Müzesi',
+        }),
+        createPage({
+          pageid: 456,
+          title: 'Mevlânâ Müzesi',
+        }),
+      ]),
+      'Mevlana Muzesi',
+    ),
+    null,
+  );
+});
+test('Builds Wikipedia name search URL', () => {
+  const url = buildWikipediaNameSearchUrl('Karatay Müzesi');
+
+  assert.ok(url);
+  assert.equal(
+    url.searchParams.get('generator'),
+    'search',
+  );
+  assert.equal(
+    url.searchParams.get('gsrsearch'),
+    'Karatay Müzesi',
+  );
+});
+
+test('Matches Wikipedia redirect with nearby coordinates', () => {
+  const response = {
+    query: {
+      pages: [
+        {
+          ns: 0,
+          title: 'Karatay Medresesi',
+          redirects: [
+            { title: 'Karatay Müzesi' },
+          ],
+          coordinates: [
+            {
+              lat: 37.8749827,
+              lon: 32.4929364,
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  assert.equal(
+    findWikipediaNameReference(
+      response,
+      'Karatay Müzesi',
+      37.8749827,
+      32.4929364,
+    ),
+    'tr:Karatay Medresesi',
+  );
+});
+
+test('Rejects name matches with distant coordinates', () => {
+  const response = {
+    query: {
+      pages: [
+        {
+          ns: 0,
+          title: 'Karatay Müzesi',
+          coordinates: [
+            { lat: 39.9334, lon: 32.8597 },
+          ],
+        },
+      ],
+    },
+  };
+
+  assert.equal(
+    findWikipediaNameReference(
+      response,
+      'Karatay Müzesi',
+      37.8749827,
+      32.4929364,
+    ),
+    null,
+  );
+});
+
+test('Rejects name matches without coordinates', () => {
+  const response = {
+    query: {
+      pages: [
+        {
+          ns: 0,
+          title: 'Karatay Müzesi',
+        },
+      ],
+    },
+  };
+
+  assert.equal(
+    findWikipediaNameReference(
+      response,
+      'Karatay Müzesi',
+      37.8749827,
+      32.4929364,
+    ),
+    null,
+  );
 });
