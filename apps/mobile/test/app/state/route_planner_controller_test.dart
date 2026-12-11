@@ -183,4 +183,117 @@ void main() {
 
     expect(await call, isNull);
   });
+
+  group('place selection and media (SCRUM-72)', () {
+    const second = PlaceRecommendation(
+      id: 'p2',
+      name: 'Perge',
+      latitude: 36.96,
+      longitude: 30.85,
+      category: 'historic',
+      categories: ['heritage'],
+      distanceFromRouteMeters: 800,
+      distanceFromStartMeters: 450000,
+      media: PlaceMedia(),
+    );
+
+    Future<RoutePlannerController> plannerWithPlaces({
+      PlaceMediaLoader? loadPlaceMedia,
+    }) async {
+      final controller = RoutePlannerController(
+        calculateRoute: (_) async => _route('Ankara', 'Antalya'),
+        loadPlaces: (_) async => const RoutePlacesResult(
+          places: [_place, second],
+          coverageComplete: true,
+          routeLengthMeters: 480000,
+        ),
+        loadPlaceMedia: loadPlaceMedia,
+      )..updateSelection(_selection);
+      await controller.calculateRoute();
+      await pumpEventQueue();
+      return controller;
+    }
+
+    test('selectPlace selects known places and ignores unknown ids',
+        () async {
+      final controller = await plannerWithPlaces();
+
+      controller.selectPlace('p2');
+      expect(controller.selectedPlaceId, 'p2');
+      expect(controller.selectedPlace?.name, 'Perge');
+
+      controller.selectPlace('missing');
+      expect(controller.selectedPlaceId, 'p2');
+
+      controller.selectPlace(null);
+      expect(controller.selectedPlace, isNull);
+    });
+
+    test('a new route clears the selected place', () async {
+      final controller = await plannerWithPlaces();
+      controller.selectPlace('p1');
+
+      await controller.calculateRoute();
+
+      expect(controller.selectedPlaceId, isNull);
+    });
+
+    test('ensurePlaceMedia loads each place once and caches it', () async {
+      final requested = <String>[];
+      final controller = await plannerWithPlaces(
+        loadPlaceMedia: (place) async {
+          requested.add(place.id);
+          return PlaceMedia(description: '${place.name} açıklaması');
+        },
+      );
+
+      controller.ensurePlaceMedia(_place);
+      expect(controller.isMediaLoading('p1'), isTrue);
+      controller.ensurePlaceMedia(_place);
+      await pumpEventQueue();
+
+      expect(requested, ['p1']);
+      expect(controller.isMediaLoading('p1'), isFalse);
+      expect(
+        controller.withLoadedMedia(_place).media.description,
+        'Aspendos açıklaması',
+      );
+      // Places without loaded media are returned unchanged.
+      expect(controller.withLoadedMedia(second), same(second));
+    });
+
+    test('a failed media request keeps the place and is not repeated',
+        () async {
+      var attempts = 0;
+      final controller = await plannerWithPlaces(
+        loadPlaceMedia: (_) async {
+          attempts++;
+          throw Exception('Places API error: 503');
+        },
+      );
+
+      controller.ensurePlaceMedia(_place);
+      await pumpEventQueue();
+      controller.ensurePlaceMedia(_place);
+      await pumpEventQueue();
+
+      expect(attempts, 1);
+      expect(controller.isMediaLoading('p1'), isFalse);
+      expect(controller.withLoadedMedia(_place), same(_place));
+    });
+
+    test('media from an older route is ignored', () async {
+      final pending = Completer<PlaceMedia>();
+      final controller = await plannerWithPlaces(
+        loadPlaceMedia: (_) => pending.future,
+      );
+
+      controller.ensurePlaceMedia(_place);
+      await controller.calculateRoute();
+      pending.complete(const PlaceMedia(description: 'eski'));
+      await pumpEventQueue();
+
+      expect(controller.withLoadedMedia(_place), same(_place));
+    });
+  });
 }
