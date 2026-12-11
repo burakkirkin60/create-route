@@ -8,10 +8,16 @@ class RecommendationBottomSheet extends StatefulWidget {
     super.key,
     required this.itemCount,
     required this.itemBuilder,
+    this.revealKey,
   });
 
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
+
+  /// When this changes to a new non-null value, the panel opens (if it is
+  /// collapsed) and scrolls back to the first item. Used to show a place the
+  /// user picked on the map, which the caller lists first.
+  final Object? revealKey;
 
   @override
   State<RecommendationBottomSheet> createState() =>
@@ -24,6 +30,34 @@ class _RecommendationBottomSheetState extends State<RecommendationBottomSheet> {
 
   final DraggableScrollableController _controller =
       DraggableScrollableController();
+
+  // Latest layout values, used by [_reveal].
+  ScrollController? _scrollController;
+  double _middleSize = 0.5;
+
+  @override
+  void didUpdateWidget(covariant RecommendationBottomSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revealKey != null && widget.revealKey != oldWidget.revealKey) {
+      // After this frame, so the sheet has laid out the new items.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  void _reveal() {
+    if (!mounted) return;
+    final scrollController = _scrollController;
+    if (scrollController != null && scrollController.hasClients) {
+      scrollController.jumpTo(0);
+    }
+    if (_controller.isAttached && _controller.size < _middleSize - 0.01) {
+      _controller.animateTo(
+        _middleSize,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -73,6 +107,7 @@ class _RecommendationBottomSheetState extends State<RecommendationBottomSheet> {
         final middleSize = (minSize + maxSize) / 2;
 
         final canExpand = maxSize > minSize;
+        _middleSize = middleSize;
 
         return DraggableScrollableSheet(
           controller: _controller,
@@ -83,6 +118,7 @@ class _RecommendationBottomSheetState extends State<RecommendationBottomSheet> {
           snapSizes: canExpand ? [middleSize] : null,
           shouldCloseOnMinExtent: false,
           builder: (context, scrollController) {
+            _scrollController = scrollController;
             return Material(
               color: Colors.white,
               elevation: 6,
