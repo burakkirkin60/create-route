@@ -17,6 +17,7 @@ class CreateRouteApp extends StatefulWidget {
     super.key,
     this.calculateRoute,
     this.loadPlaces,
+    this.loadPlaceMedia,
   });
 
   /// Replaces the HTTP route service; used by tests.
@@ -24,6 +25,9 @@ class CreateRouteApp extends StatefulWidget {
 
   /// Replaces the HTTP places service; used by tests.
   final RoutePlacesLoader? loadPlaces;
+
+  /// Replaces the HTTP place media request; used by tests.
+  final PlaceMediaLoader? loadPlaceMedia;
 
   @override
   State<CreateRouteApp> createState() => _CreateRouteAppState();
@@ -46,15 +50,18 @@ class _CreateRouteAppState extends State<CreateRouteApp> {
     }
 
     var loadPlaces = widget.loadPlaces;
-    if (loadPlaces == null) {
+    var loadPlaceMedia = widget.loadPlaceMedia;
+    if (loadPlaces == null || loadPlaceMedia == null) {
       final service = PlacesService(baseUrl: apiBaseUrl);
       _placesService = service;
-      loadPlaces = (route) => service.fetchForRoute(route);
+      loadPlaces ??= (route) => service.fetchForRoute(route);
+      loadPlaceMedia ??= service.fetchMedia;
     }
 
     _planner = RoutePlannerController(
       calculateRoute: calculateRoute,
       loadPlaces: loadPlaces,
+      loadPlaceMedia: loadPlaceMedia,
     );
   }
 

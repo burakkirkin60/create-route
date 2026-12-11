@@ -16,6 +16,11 @@ typedef RoutePlacesLoader = Future<RoutePlacesResult> Function(
   RouteResult route,
 );
 
+/// Loads the photo and description of one place (`POST /places/media`).
+typedef PlaceMediaLoader = Future<PlaceMedia> Function(
+  PlaceRecommendation place,
+);
+
 /// Progress of an asynchronous step (route or places).
 enum LoadStatus { idle, loading, success, failure }
 
@@ -30,11 +35,14 @@ class RoutePlannerController extends ChangeNotifier {
   RoutePlannerController({
     required RouteCalculator calculateRoute,
     required RoutePlacesLoader loadPlaces,
+    PlaceMediaLoader? loadPlaceMedia,
   })  : _calculateRoute = calculateRoute,
-        _loadPlaces = loadPlaces;
+        _loadPlaces = loadPlaces,
+        _loadPlaceMedia = loadPlaceMedia;
 
   final RouteCalculator _calculateRoute;
   final RoutePlacesLoader _loadPlaces;
+  final PlaceMediaLoader? _loadPlaceMedia;
 
   String? _startCity;
   String? _destinationCity;
@@ -45,6 +53,17 @@ class RoutePlannerController extends ChangeNotifier {
   LoadStatus _placesStatus = LoadStatus.idle;
   List<PlaceRecommendation> _places = const [];
   bool _placesCoverageComplete = true;
+
+  String? _selectedPlaceId;
+
+  /// Photos and descriptions loaded so far, by place id.
+  final Map<String, PlaceMedia> _media = {};
+
+  /// Place ids whose media has been requested (running, loaded or failed).
+  final Set<String> _mediaRequested = {};
+
+  /// Place ids whose media request failed.
+  final Set<String> _mediaFailed = {};
 
   /// Increased for every route request so late answers from an older
   /// request are ignored.
@@ -67,6 +86,67 @@ class RoutePlannerController extends ChangeNotifier {
 
   /// False when the API reported that part of the route was not searched.
   bool get placesCoverageComplete => _placesCoverageComplete;
+
+  /// The place chosen on the map or in the recommendation sheet (SCRUM-72).
+  String? get selectedPlaceId => _selectedPlaceId;
+
+  /// The selected place, or null when nothing is selected.
+  PlaceRecommendation? get selectedPlace {
+    final id = _selectedPlaceId;
+    if (id == null) return null;
+    for (final place in _places) {
+      if (place.id == id) return place;
+    }
+    return null;
+  }
+
+  /// Selects a place by id, or clears the selection with null. Ids that are
+  /// not in the current list are ignored.
+  void selectPlace(String? placeId) {
+    if (placeId == _selectedPlaceId) return;
+    if (placeId != null && !_places.any((place) => place.id == placeId)) {
+      return;
+    }
+    _selectedPlaceId = placeId;
+    _notify();
+  }
+
+  /// [place] with its photo and description when they have been loaded;
+  /// otherwise [place] unchanged.
+  PlaceRecommendation withLoadedMedia(PlaceRecommendation place) {
+    final media = _media[place.id];
+    return media == null ? place : place.copyWithMedia(media);
+  }
+
+  /// Whether the photo and description of [placeId] are still loading.
+  bool isMediaLoading(String placeId) =>
+      _mediaRequested.contains(placeId) &&
+      !_media.containsKey(placeId) &&
+      !_mediaFailed.contains(placeId);
+
+  /// Starts loading the photo and description of [place] once. Cards call
+  /// this when they are built, so only places the user scrolls to are
+  /// requested. A failed request is not repeated for the same route.
+  void ensurePlaceMedia(PlaceRecommendation place) {
+    final load = _loadPlaceMedia;
+    if (load == null || !_mediaRequested.add(place.id)) return;
+
+    final generation = _generation;
+    Future<PlaceMedia>.sync(() => load(place)).then(
+      (media) {
+        if (!_isCurrent(generation)) return;
+        _media[place.id] = media;
+        _notify();
+      },
+      onError: (Object _) {
+        if (!_isCurrent(generation)) return;
+        // The id stays in _mediaRequested so it is not requested again;
+        // the card keeps the media it came with.
+        _mediaFailed.add(place.id);
+        _notify();
+      },
+    );
+  }
 
   /// Stores the cities chosen on the city selection screen (SCRUM-69).
   void updateSelection(RouteCitySelection selection) {
@@ -143,6 +223,10 @@ class RoutePlannerController extends ChangeNotifier {
     _placesStatus = LoadStatus.idle;
     _places = const [];
     _placesCoverageComplete = true;
+    _selectedPlaceId = null;
+    _media.clear();
+    _mediaRequested.clear();
+    _mediaFailed.clear();
   }
 
   bool _isCurrent(int generation) => !_disposed && generation == _generation;
