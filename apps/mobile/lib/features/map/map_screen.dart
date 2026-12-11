@@ -3,6 +3,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../../core/config/mapbox_config.dart';
 import 'geo_point.dart';
+import 'map_place_marker.dart';
 import 'route_camera.dart';
 
 /// Shows a Mapbox map. When both [origin] and [destination] are given, it
@@ -14,6 +15,9 @@ class MapScreen extends StatefulWidget {
     this.origin,
     this.destination,
     this.routeGeometry = const [],
+    this.places = const [],
+    this.selectedPlaceId,
+    this.onPlaceTap,
     this.topPadding = defaultTopPadding,
     this.bottomPadding = defaultBottomPadding,
     this.hasAccessToken = hasMapboxAccessToken,
@@ -31,6 +35,18 @@ class MapScreen extends StatefulWidget {
 
   /// Colour of the route line.
   static const Color routeLineColor = Color(0xFF234638);
+
+  /// Tourist places shown as small markers along the route (SCRUM-72).
+  final List<MapPlaceMarker> places;
+
+  /// Id of the place to highlight; the camera moves to it when it changes.
+  final String? selectedPlaceId;
+
+  /// Called with the place id when the user taps a place marker.
+  final ValueChanged<String>? onPlaceTap;
+
+  static const Color placeMarkerColor = Color(0xFF3F7CAC);
+  static const Color selectedPlaceMarkerColor = Color(0xFFD9534F);
 
   /// Space (in logical pixels) kept free at the top when fitting the route,
   /// so the future Info Bar does not cover the route points.
@@ -56,6 +72,9 @@ class MapScreen extends StatefulWidget {
   /// Highest zoom used when fitting the route, e.g. if both points are equal.
   static const double maxFitZoom = 12;
 
+  /// Minimum zoom when the camera moves to a selected place.
+  static const double placeFocusZoom = 9;
+
   static const missingTokenMessage = 'Mapbox access token is missing.\n'
       'Run the app with --dart-define-from-file=.env.json '
       '(see apps/mobile/README.md).';
@@ -74,7 +93,13 @@ class _MapScreenState extends State<MapScreen> {
 
   MapboxMap? _map;
   PolylineAnnotationManager? _lineManager;
+  CircleAnnotationManager? _placeManager;
   CircleAnnotationManager? _markerManager;
+  Cancelable? _placeTaps;
+
+  /// Map updates run one after another so a redraw never interleaves with
+  /// another one (deleteAll and create are asynchronous).
+  Future<void> _queue = Future<void>.value();
   bool _styleLoaded = false;
   bool _loadFailed = false;
 
@@ -87,11 +112,36 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void didUpdateWidget(covariant MapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.origin != widget.origin ||
+    final routeChanged = oldWidget.origin != widget.origin ||
         oldWidget.destination != widget.destination ||
-        !identical(oldWidget.routeGeometry, widget.routeGeometry)) {
-      _showRoute();
+        !identical(oldWidget.routeGeometry, widget.routeGeometry);
+    final selectionChanged =
+        oldWidget.selectedPlaceId != widget.selectedPlaceId;
+
+    if (routeChanged) {
+      _enqueue(_showRoute);
+    } else if (selectionChanged ||
+        !identical(oldWidget.places, widget.places)) {
+      _enqueue(() async {
+        final map = _map;
+        if (map == null || !_styleLoaded) return;
+        await _drawPlaces(map);
+        if (selectionChanged) await _focusSelectedPlace(map);
+      });
     }
+  }
+
+  @override
+  void dispose() {
+    _placeTaps?.cancel();
+    super.dispose();
+  }
+
+  void _enqueue(Future<void> Function() job) {
+    _queue = _queue.then((_) => job()).catchError((Object error) {
+      // The map stays usable if one update fails.
+      debugPrint('MapScreen: could not update the map: $error');
+    });
   }
 
   @override
@@ -144,7 +194,8 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _onStyleLoaded(StyleLoadedEventData data) async {
     if (!mounted) return;
     setState(() => _styleLoaded = true);
-    await _showRoute();
+    _enqueue(_showRoute);
+    await _queue;
   }
 
   /// Draws the route line and end points and fits the camera to them.
@@ -159,15 +210,19 @@ class _MapScreenState extends State<MapScreen> {
 
     try {
       await _lineManager?.deleteAll();
+      await _placeManager?.deleteAll();
       await _markerManager?.deleteAll();
       if (origin == null || destination == null) return;
 
+      // Managers are created in drawing order: route line, place markers,
+      // then the start and end markers on top.
       if (line.length >= 2) {
-        // Created before the marker manager so the markers sit on top.
         final lineManager = _lineManager ??=
             await map.annotations.createPolylineAnnotationManager();
         await lineManager.create(_routeLine(line));
       }
+
+      await _drawPlaces(map);
 
       final markerManager = _markerManager ??=
           await map.annotations.createCircleAnnotationManager();
@@ -194,10 +249,93 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _loadFailed = true);
   }
 
+  /// Draws the place markers, the selected one larger and in another colour.
+  Future<void> _drawPlaces(MapboxMap map) async {
+    final manager = _placeManager ??= await _createPlaceManager(map);
+    await manager.deleteAll();
+    if (widget.places.isEmpty) return;
+
+    final selectedId = widget.selectedPlaceId;
+    final options = <CircleAnnotationOptions>[];
+    MapPlaceMarker? selected;
+    for (final place in widget.places) {
+      if (place.id == selectedId) {
+        selected = place;
+      } else {
+        options.add(_placeMarker(place, selected: false));
+      }
+    }
+    // Added last so it is drawn above the other place markers.
+    if (selected != null) options.add(_placeMarker(selected, selected: true));
+
+    await manager.createMulti(options);
+  }
+
+  Future<CircleAnnotationManager> _createPlaceManager(MapboxMap map) async {
+    final manager = await map.annotations.createCircleAnnotationManager();
+    _placeTaps?.cancel();
+    _placeTaps = manager.tapEvents(
+      onTap: (annotation) {
+        final placeId = annotation.customData?['placeId'];
+        if (placeId is String) widget.onPlaceTap?.call(placeId);
+      },
+    );
+    return manager;
+  }
+
+  /// Moves the camera to the selected place, zooming in a little if the map
+  /// shows the whole route.
+  Future<void> _focusSelectedPlace(MapboxMap map) async {
+    final selectedId = widget.selectedPlaceId;
+    if (selectedId == null) return;
+    MapPlaceMarker? selected;
+    for (final place in widget.places) {
+      if (place.id == selectedId) selected = place;
+    }
+    if (selected == null) return;
+
+    final state = await map.getCameraState();
+    await map.easeTo(
+      CameraOptions(
+        center: _toMapboxPoint(selected.point),
+        zoom: state.zoom < MapScreen.placeFocusZoom
+            ? MapScreen.placeFocusZoom
+            : state.zoom,
+        padding: MbxEdgeInsets(
+          top: widget.topPadding,
+          left: 0,
+          bottom: widget.bottomPadding,
+          right: 0,
+        ),
+      ),
+      MapAnimationOptions(duration: 600),
+    );
+  }
+
+  CircleAnnotationOptions _placeMarker(
+    MapPlaceMarker place, {
+    required bool selected,
+  }) {
+    return CircleAnnotationOptions(
+      geometry: _toMapboxPoint(place.point),
+      circleRadius: selected ? 10 : 6,
+      circleColor: (selected
+              ? MapScreen.selectedPlaceMarkerColor
+              : MapScreen.placeMarkerColor)
+          .toARGB32(),
+      circleStrokeColor: Colors.white.toARGB32(),
+      circleStrokeWidth: selected ? 3 : 2,
+      customData: {'placeId': place.id},
+    );
+  }
+
   void _retry() {
+    _placeTaps?.cancel();
+    _placeTaps = null;
     setState(() {
       _map = null;
       _lineManager = null;
+      _placeManager = null;
       _markerManager = null;
       _styleLoaded = false;
       _loadFailed = false;
