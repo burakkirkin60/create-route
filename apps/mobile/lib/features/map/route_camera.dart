@@ -34,3 +34,27 @@ RouteBounds routeBoundsFor(GeoPoint a, GeoPoint b) {
     ),
   );
 }
+
+/// Returns the bounds that contain every point in [points], e.g. the whole
+/// route line plus its end points. [points] must not be empty.
+RouteBounds routeBoundsForPoints(Iterable<GeoPoint> points) {
+  final iterator = points.iterator;
+  if (!iterator.moveNext()) {
+    throw ArgumentError.value(points, 'points', 'must not be empty');
+  }
+  var minLat = iterator.current.latitude;
+  var maxLat = minLat;
+  var minLng = iterator.current.longitude;
+  var maxLng = minLng;
+  while (iterator.moveNext()) {
+    final point = iterator.current;
+    if (point.latitude < minLat) minLat = point.latitude;
+    if (point.latitude > maxLat) maxLat = point.latitude;
+    if (point.longitude < minLng) minLng = point.longitude;
+    if (point.longitude > maxLng) maxLng = point.longitude;
+  }
+  return RouteBounds(
+    southWest: GeoPoint(minLat, minLng),
+    northEast: GeoPoint(maxLat, maxLng),
+  );
+}

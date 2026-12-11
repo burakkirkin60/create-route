@@ -35,4 +35,23 @@ void main() {
     expect(bounds.northEast, istanbul);
     expect(bounds.center, istanbul);
   });
+
+  test('routeBoundsForPoints covers every point of a route line', () {
+    // A line that bends further east than either end point.
+    const bend = GeoPoint(38.5, 33.2);
+    final bounds = routeBoundsForPoints([istanbul, bend, antalya]);
+    expect(bounds.southWest, const GeoPoint(36.8969, 28.9784));
+    expect(bounds.northEast, const GeoPoint(41.0082, 33.2));
+  });
+
+  test('routeBoundsForPoints matches routeBoundsFor for two points', () {
+    final fromList = routeBoundsForPoints([antalya, istanbul]);
+    final fromPair = routeBoundsFor(antalya, istanbul);
+    expect(fromList.southWest, fromPair.southWest);
+    expect(fromList.northEast, fromPair.northEast);
+  });
+
+  test('routeBoundsForPoints rejects an empty list', () {
+    expect(() => routeBoundsForPoints(const []), throwsArgumentError);
+  });
 }
