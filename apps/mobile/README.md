@@ -77,6 +77,15 @@ In Android Studio:
 
 If the token is missing or empty, the app still starts and `MapScreen` shows a message explaining how to add it.
 
+## Connect to the API
+
+Routes and tourist places come from the NestJS API in `../api`, so start it first (see `../api/README.md`). The app reads the API address from `API_BASE_URL` in `.env.json`:
+
+- Leave it empty (`""`) to use the local API: `http://10.0.2.2:3000` on the Android emulator, `http://127.0.0.1:3000` on the iOS simulator and desktop.
+- On a real phone, set it to your computer's address on the same Wi-Fi network, for example `"API_BASE_URL": "http://192.168.1.20:3000"`. The API listens on `127.0.0.1` by default; set `HOST=0.0.0.0` in `../api/.env` so the phone can reach it.
+
+Shared screen state (selected cities, route, places) lives in `lib/app/state/` (`RoutePlannerController`, provided by `RoutePlannerScope`).
+
 ### iOS
 
 iOS configuration is a follow-up task and requires macOS with Xcode. The iOS deployment target is already set to 14.0, as `mapbox_maps_flutter` requires. On macOS, also make sure the generated `ios/Podfile` uses `platform :ios, '14.0'`.
