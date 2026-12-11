@@ -212,3 +212,147 @@ test('Limits request frequency', async () => {
     requestTimes[1] - requestTimes[0] >= 990,
   );
 });
+test('Does not block subsequent requests after ordinary API errors', async () => {
+  let calls = 0;
+
+  const client = new WikimediaClient(
+    CONTACT,
+    async () => {
+      calls++;
+
+      if (calls === 1) {
+        return Response.json({
+          error: {
+            code: 'invalidparammix',
+          },
+        });
+      }
+
+      return Response.json({ success: true });
+    },
+  );
+
+  await assert.rejects(
+    client.getJson(URL_1),
+    /invalidparammix/,
+  );
+
+  assert.deepEqual(
+    await client.getJson(URL_2),
+    { success: true },
+  );
+
+  assert.equal(calls, 2);
+});
+
+test('Blocks subsequent requests after maxlag errors', async () => {
+  let calls = 0;
+
+  const client = new WikimediaClient(
+    CONTACT,
+    async () => {
+      calls++;
+
+      return Response.json({
+        error: {
+          code: 'maxlag',
+        },
+      });
+    },
+  );
+
+  await assert.rejects(
+    client.getJson(URL_1),
+    /maxlag/,
+  );
+
+  await assert.rejects(
+    client.getJson(URL_2),
+    /temporarily unavailable/,
+  );
+
+  assert.equal(calls, 1);
+});
+
+test('Blocks subsequent requests after rate limit errors in arrays', async () => {
+  let calls = 0;
+
+  const client = new WikimediaClient(
+    CONTACT,
+    async () => {
+      calls++;
+
+      return Response.json({
+        errors: [
+          {
+            code: 'ratelimited',
+          },
+        ],
+      });
+    },
+  );
+
+  await assert.rejects(
+    client.getJson(URL_1),
+    /ratelimited/,
+  );
+
+  await assert.rejects(
+    client.getJson(URL_2),
+    /temporarily unavailable/,
+  );
+
+  assert.equal(calls, 1);
+});
+
+test('Retries temporary Wikimedia search errors once', async () => {
+  let calls = 0;
+
+  const client = new WikimediaClient(
+    CONTACT,
+    async () => {
+      calls++;
+
+      if (calls === 1) {
+        return Response.json({
+          error: {
+            code: 'cirrussearch-too-busy-error',
+          },
+        });
+      }
+
+      return Response.json({ success: true });
+    },
+  );
+
+  assert.deepEqual(
+    await client.getJson(URL_1),
+    { success: true },
+  );
+
+  assert.equal(calls, 2);
+});
+
+test('Limits temporary search retries to one attempt', async () => {
+  let calls = 0;
+
+  const client = new WikimediaClient(
+    CONTACT,
+    async () => {
+      calls++;
+
+      return Response.json({
+        error: {
+          code: 'cirrussearch-too-busy-error',
+        },
+      });
+    },
+  );
+
+  await assert.rejects(
+    client.getJson(URL_1),
+    /cirrussearch-too-busy-error/,
+  );
+
+  assert.equal(calls, 2);
+});

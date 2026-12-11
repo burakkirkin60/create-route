@@ -684,3 +684,45 @@ test('Rejects unverified public domain claims', () => {
     null,
   );
 });
+
+test('Matches compact category photo filenames', () => {
+  const response = {
+    query: {
+      pages: [
+        {
+          title: 'File:KonyaSeljukPalace.jpg',
+          imageinfo: [createImageInfo()],
+        },
+      ],
+    },
+  };
+
+  const result = parseWikimediaCategoryResponse(
+    response,
+    'Category:Ruins of the Seljuk palace in Konya',
+  );
+
+  assert.ok(result);
+  assert.ok(result.photoLicense);
+});
+
+test('Rejects decorative artifacts instead of place photos', () => {
+  const response = {
+    query: {
+      pages: [
+        {
+          title: 'File:Decoration from the Seljuk Palace Konya.jpg',
+          imageinfo: [createImageInfo()],
+        },
+      ],
+    },
+  };
+
+  assert.equal(
+    parseWikimediaCategoryResponse(
+      response,
+      'Category:Ruins of the Seljuk palace in Konya',
+    ),
+    null,
+  );
+});

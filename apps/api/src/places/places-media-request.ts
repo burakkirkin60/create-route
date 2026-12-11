@@ -85,6 +85,18 @@ export function validatePlaceMediaRequest(
 
   const data = payload as Record<string, unknown>;
 
+  const id = readReference(data.id, 'id');
+
+  if (id !== null) {
+    if (!/^[a-zA-Z0-9_-]{1,512}$/.test(id)) {
+      throw new BadRequestException(
+        'Invalid Geoapify place ID.',
+      );
+    }
+
+    result.id = id;
+  }
+
   const { name, latitude, longitude } = data;
 
   if (
