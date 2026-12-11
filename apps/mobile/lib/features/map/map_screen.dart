@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../../core/config/mapbox_config.dart';
@@ -6,13 +6,14 @@ import 'geo_point.dart';
 import 'route_camera.dart';
 
 /// Shows a Mapbox map. When both [origin] and [destination] are given, it
-/// marks them and fits the camera so both are visible; otherwise it shows
-/// the whole of Türkiye.
+/// marks them, draws [routeGeometry] between them and fits the camera so the
+/// whole route is visible; otherwise it shows the whole of Türkiye.
 class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
     this.origin,
     this.destination,
+    this.routeGeometry = const [],
     this.topPadding = defaultTopPadding,
     this.bottomPadding = defaultBottomPadding,
     this.hasAccessToken = hasMapboxAccessToken,
@@ -23,6 +24,13 @@ class MapScreen extends StatefulWidget {
 
   /// End point of the route, if any.
   final GeoPoint? destination;
+
+  /// Points of the calculated route line, drawn between [origin] and
+  /// [destination] when it has at least two points.
+  final List<GeoPoint> routeGeometry;
+
+  /// Colour of the route line.
+  static const Color routeLineColor = Color(0xFF234638);
 
   /// Space (in logical pixels) kept free at the top when fitting the route,
   /// so the future Info Bar does not cover the route points.
@@ -65,6 +73,8 @@ class _MapScreenState extends State<MapScreen> {
   );
 
   MapboxMap? _map;
+  PolylineAnnotationManager? _lineManager;
+  CircleAnnotationManager? _markerManager;
   bool _styleLoaded = false;
   bool _loadFailed = false;
 
@@ -73,6 +83,16 @@ class _MapScreenState extends State<MapScreen> {
 
   GeoPoint? get _origin => widget.origin;
   GeoPoint? get _destination => widget.destination;
+
+  @override
+  void didUpdateWidget(covariant MapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.origin != widget.origin ||
+        oldWidget.destination != widget.destination ||
+        !identical(oldWidget.routeGeometry, widget.routeGeometry)) {
+      _showRoute();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -124,18 +144,45 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _onStyleLoaded(StyleLoadedEventData data) async {
     if (!mounted) return;
     setState(() => _styleLoaded = true);
+    await _showRoute();
+  }
 
+  /// Draws the route line and end points and fits the camera to them.
+  /// Called when the style loads and whenever the route changes.
+  Future<void> _showRoute() async {
     final map = _map;
+    if (map == null || !_styleLoaded) return;
+
     final origin = _origin;
     final destination = _destination;
-    if (map == null || origin == null || destination == null) return;
+    final line = widget.routeGeometry;
 
     try {
-      await _addMarkers(map, origin, destination);
-      await _fitCamera(map, origin, destination);
+      await _lineManager?.deleteAll();
+      await _markerManager?.deleteAll();
+      if (origin == null || destination == null) return;
+
+      if (line.length >= 2) {
+        // Created before the marker manager so the markers sit on top.
+        final lineManager = _lineManager ??=
+            await map.annotations.createPolylineAnnotationManager();
+        await lineManager.create(_routeLine(line));
+      }
+
+      final markerManager = _markerManager ??=
+          await map.annotations.createCircleAnnotationManager();
+      await markerManager.createMulti([
+        _marker(origin, const Color(0xFFE7A76C)),
+        _marker(destination, const Color(0xFF234638)),
+      ]);
+
+      await _fitCamera(
+        map,
+        routeBoundsForPoints([origin, destination, ...line]),
+      );
     } catch (error) {
-      // The map is still usable without markers or the fitted camera.
-      debugPrint('MapScreen: could not show the route points: $error');
+      // The map is still usable without the route, markers or fitted camera.
+      debugPrint('MapScreen: could not show the route: $error');
     }
   }
 
@@ -150,22 +197,26 @@ class _MapScreenState extends State<MapScreen> {
   void _retry() {
     setState(() {
       _map = null;
+      _lineManager = null;
+      _markerManager = null;
       _styleLoaded = false;
       _loadFailed = false;
       _attempt++;
     });
   }
 
-  Future<void> _addMarkers(
-    MapboxMap map,
-    GeoPoint origin,
-    GeoPoint destination,
-  ) async {
-    final manager = await map.annotations.createCircleAnnotationManager();
-    await manager.createMulti([
-      _marker(origin, const Color(0xFFE7A76C)),
-      _marker(destination, const Color(0xFF234638)),
-    ]);
+  PolylineAnnotationOptions _routeLine(List<GeoPoint> line) {
+    return PolylineAnnotationOptions(
+      geometry: LineString(
+        coordinates: [
+          // Mapbox uses (longitude, latitude) order.
+          for (final point in line) Position(point.longitude, point.latitude),
+        ],
+      ),
+      lineColor: MapScreen.routeLineColor.toARGB32(),
+      lineWidth: 5,
+      lineOpacity: 0.9,
+    );
   }
 
   CircleAnnotationOptions _marker(GeoPoint point, Color color) {
@@ -178,12 +229,7 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Future<void> _fitCamera(
-    MapboxMap map,
-    GeoPoint origin,
-    GeoPoint destination,
-  ) async {
-    final bounds = routeBoundsFor(origin, destination);
+  Future<void> _fitCamera(MapboxMap map, RouteBounds bounds) async {
     final camera = await map.cameraForCoordinateBounds(
       CoordinateBounds(
         southwest: _toMapboxPoint(bounds.southWest),
