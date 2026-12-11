@@ -7,6 +7,9 @@ import {
   isValidWikidataId,
   buildWikidataUrl,
   parseWikidataResponse,
+  buildWikidataNameSearchUrl,
+  buildWikidataCandidatesUrl,
+  findWikidataPlace,
 } from './places-wikidata.js';
 
 const ID = 'Q206225';
@@ -204,4 +207,112 @@ test('Rejects missing and malformed entities', () => {
       null,
     );
   }
+});
+function createSearchCandidate(
+  latitude = 39.9415,
+  longitude = 32.8654,
+) {
+  return createResponse({
+    labels: {
+      tr: {
+        value: 'Ankara Kalesi',
+      },
+    },
+    aliases: {
+      tr: [
+        {
+          value: 'Ankara Hisarı',
+        },
+      ],
+    },
+    claims: {
+      P18: [
+        createImage('Ankara Castle.jpg'),
+      ],
+      P625: [
+        {
+          rank: 'normal',
+          mainsnak: {
+            snaktype: 'value',
+            datavalue: {
+              value: {
+                latitude,
+                longitude,
+                globe: 'http://www.wikidata.org/entity/Q2',
+              },
+            },
+          },
+        },
+      ],
+    },
+  });
+}
+
+test('Builds Wikidata name search URL', () => {
+  const url = buildWikidataNameSearchUrl('Ankara Kalesi');
+
+  assert.ok(url);
+  assert.equal(
+    url.searchParams.get('action'),
+    'wbsearchentities',
+  );
+  assert.equal(
+    url.searchParams.get('search'),
+    'Ankara Kalesi',
+  );
+});
+
+test('Builds candidate URL using unique valid Wikidata IDs', () => {
+  const url = buildWikidataCandidatesUrl({
+    search: [
+      { id: 'Q206225' },
+      { id: 'Q206225' },
+      { id: 'Q123' },
+      { id: 'invalid' },
+    ],
+  });
+
+  assert.ok(url);
+  assert.equal(
+    url.searchParams.get('ids'),
+    'Q206225|Q123',
+  );
+});
+
+test('Matches Wikidata alternative names and coordinates', () => {
+  const result = findWikidataPlace(
+    createSearchCandidate(),
+    'Ankara Hisarı',
+    39.9415,
+    32.8654,
+  );
+
+  assert.ok(result);
+  assert.equal(result.id, ID);
+  assert.equal(
+    result.imageFileName,
+    'Ankara Castle.jpg',
+  );
+});
+
+test('Rejects Wikidata candidates with distant coordinates', () => {
+  const result = findWikidataPlace(
+    createSearchCandidate(41.0082, 28.9784),
+    'Ankara Kalesi',
+    39.9415,
+    32.8654,
+  );
+
+  assert.equal(result, null);
+});
+
+test('Rejects nearby Wikidata candidates with unrelated names', () => {
+  const result = findWikidataPlace(
+    createSearchCandidate(),
+    'Ankara Müzesi',
+    39.9415,
+    32.8654,
+  );
+
+  assert.equal(result, null);
 });

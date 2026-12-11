@@ -34,7 +34,7 @@ export class WikimediaClient {
   constructor(
     private readonly contact: string,
     private readonly request: typeof fetch = fetch,
-  ) {}
+  ) { }
 
   getJson(url: URL): Promise<unknown> {
     if (!this.isAllowedUrl(url)) {
@@ -87,7 +87,7 @@ export class WikimediaClient {
     this.pendingRequests++;
 
     const task = this.requestQueue
-      .then(() => this.fetchJson(key))
+      .then(() => this.fetchJsonWithRetry(key))
       .then(data => {
         this.saveToCache(key, data);
 
@@ -118,6 +118,30 @@ export class WikimediaClient {
       !url.password &&
       !url.port
     );
+  }
+
+  private async fetchJsonWithRetry(
+    url: string,
+  ): Promise<unknown> {
+    try {
+      return await this.fetchJson(url);
+    } catch (error) {
+      const temporarySearchError =
+        error instanceof Error &&
+        error.message ===
+          'Wikimedia API returned an error: cirrussearch-too-busy-error.';
+
+      if (
+        !temporarySearchError ||
+        Date.now() < this.blockedUntil
+      ) {
+        throw error;
+      }
+
+      await delay(2000);
+
+      return this.fetchJson(url);
+    }
   }
 
   private async fetchJson(
@@ -188,12 +212,42 @@ export class WikimediaClient {
     const record = data as Record<string, unknown>;
 
     if (record.error || record.errors) {
-      this.applyRetryAfter(
-        response.headers.get('Retry-After'),
+      const errors = [
+        record.error,
+        ...(Array.isArray(record.errors)
+          ? record.errors
+          : []),
+      ];
+
+      const codes = errors.flatMap(error => {
+        if (
+          !error ||
+          typeof error !== 'object' ||
+          typeof error.code !== 'string'
+        ) {
+          return [];
+        }
+
+        return /^[a-zA-Z0-9_-]{1,80}$/.test(error.code)
+          ? [error.code]
+          : [];
+      });
+
+      const retryAfter =
+        response.headers.get('Retry-After');
+
+      const requiresBackoff = codes.some(code =>
+        ['maxlag', 'ratelimited', 'readonly', 'readonly_lag']
+          .includes(code),
       );
 
+      if (requiresBackoff || retryAfter) {
+        this.applyRetryAfter(retryAfter);
+      }
+
       throw new Error(
-        'Wikimedia API returned an error.',
+        `Wikimedia API returned an error: ${codes.join(', ') || 'unknown'
+        }.`,
       );
     }
 
