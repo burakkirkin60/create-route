@@ -84,6 +84,7 @@ void main() {
           coverageComplete: true,
           routeLengthMeters: 490000,
         ),
+        loadPlaceMedia: (_) async => const PlaceMedia(),
       ),
     );
 
@@ -114,6 +115,7 @@ void main() {
       CreateRouteApp(
         calculateRoute: (_) async => throw const RouteException('offline'),
         loadPlaces: (_) async => throw StateError('not expected'),
+        loadPlaceMedia: (_) async => throw StateError('not expected'),
       ),
     );
 
