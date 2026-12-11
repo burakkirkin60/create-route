@@ -8,6 +8,7 @@ import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/recommendations/recommendation_add_button.dart';
+import 'package:create_route/features/recommendations/recommendation_card.dart';
 import 'package:create_route/features/routing/route_models.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,11 +223,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      // The selected card is first in the list.
-      final perge = tester.getTopLeft(find.text('Perge', skipOffstage: false));
-      final aspendos =
-          tester.getTopLeft(find.text('Aspendos', skipOffstage: false));
-      expect(perge.dy, lessThan(aspendos.dy));
+      // The selected card is the first card in the list.
+      expect(
+        find.descendant(
+          of: find.byType(RecommendationCard, skipOffstage: false).first,
+          matching: find.text('Perge', skipOffstage: false),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('tapping a card highlights its marker, tapping again clears it',
