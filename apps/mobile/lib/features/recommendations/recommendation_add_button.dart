@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../places/place_models.dart';
 import 'recommendation_selection_controller.dart';

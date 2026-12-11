@@ -104,6 +104,7 @@ export type PlaceMediaInput = Pick<
   | 'photoLicenseUrl'
   | 'photoSourceUrl'
 > & {
+  id?: string;
   name?: string;
   latitude?: number;
   longitude?: number;
