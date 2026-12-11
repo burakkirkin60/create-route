@@ -8,6 +8,7 @@ import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/recommendations/recommendation_add_button.dart';
+import 'package:create_route/features/recommendations/recommendation_card.dart';
 import 'package:create_route/features/routing/route_models.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,11 +45,13 @@ Widget _app(RoutePlannerController controller) {
 }
 
 Future<RoutePlannerController> _plannerWith(
-  RoutePlacesLoader loadPlaces,
-) async {
+  RoutePlacesLoader loadPlaces, {
+  PlaceMediaLoader? loadPlaceMedia,
+}) async {
   final controller = RoutePlannerController(
     calculateRoute: (_) async => _route,
     loadPlaces: loadPlaces,
+    loadPlaceMedia: loadPlaceMedia,
   )..updateSelection(
       const RouteCitySelection(startCity: 'Ankara', destinationCity: 'Antalya'),
     );
@@ -150,5 +153,106 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Aspendos', skipOffstage: false), findsOneWidget);
+  });
+
+  group('markers, selection and media (SCRUM-72)', () {
+    const second = PlaceRecommendation(
+      id: 'p2',
+      name: 'Perge',
+      latitude: 36.96,
+      longitude: 30.85,
+      category: 'historic',
+      categories: ['heritage'],
+      distanceFromRouteMeters: 800,
+      distanceFromStartMeters: 450000,
+      media: PlaceMedia(),
+    );
+    const selectedCard = Key('selected_place_card');
+
+    Future<RoutePlannerController> twoPlaces(WidgetTester tester) async {
+      final controller = await _plannerWith(
+        (_) async => const RoutePlacesResult(
+          places: [_place, second],
+          coverageComplete: true,
+          routeLengthMeters: 480000,
+        ),
+        loadPlaceMedia: (place) async =>
+            PlaceMedia(description: '${place.name} antik kenti'),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_app(controller));
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
+    MapScreen map(WidgetTester tester) =>
+        tester.widget<MapScreen>(find.byType(MapScreen));
+
+    testWidgets('passes every place to the map as a marker', (tester) async {
+      await twoPlaces(tester);
+
+      final markers = map(tester).places;
+      expect(markers.map((marker) => marker.id), ['p1', 'p2']);
+      expect(markers.last.point, const GeoPoint(36.96, 30.85));
+      expect(map(tester).selectedPlaceId, isNull);
+    });
+
+    testWidgets('loads photo and description for the visible cards',
+        (tester) async {
+      await twoPlaces(tester);
+
+      expect(
+        find.text('Aspendos antik kenti', skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tapping a marker selects the place and lists its card first',
+        (tester) async {
+      final controller = await twoPlaces(tester);
+
+      map(tester).onPlaceTap!('p2');
+      await tester.pumpAndSettle();
+
+      expect(controller.selectedPlaceId, 'p2');
+      expect(map(tester).selectedPlaceId, 'p2');
+      expect(
+        find.descendant(
+          of: find.byKey(selectedCard, skipOffstage: false),
+          matching: find.text('Perge', skipOffstage: false),
+        ),
+        findsOneWidget,
+      );
+      // The selected card is the first card in the list.
+      expect(
+        find.descendant(
+          of: find.byType(RecommendationCard, skipOffstage: false).first,
+          matching: find.text('Perge', skipOffstage: false),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tapping a card highlights its marker, tapping again clears it',
+        (tester) async {
+      final controller = await twoPlaces(tester);
+
+      void tapCard(String id) => tester
+          .widget<GestureDetector>(
+            find.byKey(Key('place_card_$id'), skipOffstage: false),
+          )
+          .onTap!();
+
+      tapCard('p1');
+      await tester.pumpAndSettle();
+      expect(controller.selectedPlaceId, 'p1');
+      expect(map(tester).selectedPlaceId, 'p1');
+      expect(find.byKey(selectedCard, skipOffstage: false), findsOneWidget);
+
+      tapCard('p1');
+      await tester.pumpAndSettle();
+      expect(controller.selectedPlaceId, isNull);
+      expect(find.byKey(selectedCard, skipOffstage: false), findsNothing);
+    });
   });
 }
