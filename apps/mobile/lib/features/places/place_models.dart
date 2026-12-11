@@ -107,6 +107,28 @@ class PlaceRecommendation {
     );
   }
 
+  /// A copy of this place with [media] (photo and description) replaced.
+  PlaceRecommendation copyWithMedia(PlaceMedia media) {
+    return PlaceRecommendation(
+      id: id,
+      name: name,
+      latitude: latitude,
+      longitude: longitude,
+      category: category,
+      categories: categories,
+      distanceFromRouteMeters: distanceFromRouteMeters,
+      distanceFromStartMeters: distanceFromStartMeters,
+      media: media,
+      address: address,
+      wikipedia: wikipedia,
+      wikidata: wikidata,
+      wikimediaCommons: wikimediaCommons,
+      attribution: attribution,
+      sourceLicense: sourceLicense,
+      sourceUrl: sourceUrl,
+    );
+  }
+
   bool get isHistorical => category == 'historical';
 
   bool get isTouristic => category == 'touristic';
