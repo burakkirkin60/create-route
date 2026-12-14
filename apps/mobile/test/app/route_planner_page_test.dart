@@ -6,10 +6,12 @@ import 'package:create_route/app/state/route_planner_scope.dart';
 import 'package:create_route/features/city_selection/city_selection_screen.dart';
 import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_screen.dart';
+import 'package:create_route/features/map/map_waypoint_marker.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/recommendations/recommendation_add_button.dart';
 import 'package:create_route/features/recommendations/recommendation_card.dart';
 import 'package:create_route/features/routing/route_models.dart';
+import 'package:create_route/features/routing/waypoint_route_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,11 +49,13 @@ Widget _app(RoutePlannerController controller) {
 Future<RoutePlannerController> _plannerWith(
   RoutePlacesLoader loadPlaces, {
   PlaceMediaLoader? loadPlaceMedia,
+  WaypointRouteSession? waypointSession,
 }) async {
   final controller = RoutePlannerController(
     calculateRoute: (_) async => _route,
     loadPlaces: loadPlaces,
     loadPlaceMedia: loadPlaceMedia,
+    waypointSession: waypointSession,
   )..updateSelection(
       const RouteCitySelection(startCity: 'Ankara', destinationCity: 'Antalya'),
     );
@@ -107,7 +111,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Aspendos', skipOffstage: false), findsOneWidget);
-    // Adding to the route waits for waypoint routing (SCRUM-45).
+    // Without a waypoint session there is no add button (see SCRUM-118
+    // tests below for the wired case).
     expect(find.byType(RecommendationAddButton, skipOffstage: false),
         findsNothing);
   });
@@ -272,6 +277,106 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.selectedPlaceId, isNull);
       expect(find.byKey(selectedCard, skipOffstage: false), findsNothing);
+    });
+  });
+
+  // SCRUM-118. Adding goes through the controller's selection controller,
+  // the same call the card's "Rotaya Ekle" button makes, because the button
+  // sits in the collapsed sheet. The fake executor replaces the network.
+  group('adding a place as a waypoint', () {
+    Future<RoutePlannerController> plannerWithSession(
+      PlannedRouteExecutor executePlan,
+    ) async {
+      final session = WaypointRouteSession(executePlan: executePlan);
+      final controller = await _plannerWith(
+        (_) async => const RoutePlacesResult(
+          places: [_place],
+          coverageComplete: true,
+          routeLengthMeters: 480000,
+        ),
+        waypointSession: session,
+      );
+      addTearDown(() {
+        controller.dispose();
+        session.dispose();
+      });
+      return controller;
+    }
+
+    testWidgets('MapScreen receives the added place as the waypoint',
+        (tester) async {
+      final controller = await plannerWithSession(
+        (plan) async => RouteResult(
+          originCity: plan.originCity,
+          destinationCity: plan.destinationCity,
+          origin: plan.origin,
+          destination: plan.destination,
+          distanceMeters: 510000,
+          durationSeconds: 19800,
+          geometryPoints: plan.orderedCoordinates,
+          waypoints: plan.waypoints,
+        ),
+      );
+      await tester.pumpWidget(_app(controller));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<MapScreen>(find.byType(MapScreen)).waypoint, isNull);
+      expect(find.byType(RecommendationAddButton, skipOffstage: false),
+          findsOneWidget);
+
+      await tester.runAsync(
+        () => controller.waypointSelection!.addPlace(_place),
+      );
+      await tester.pumpAndSettle();
+
+      final map = tester.widget<MapScreen>(find.byType(MapScreen));
+      expect(
+        map.waypoint,
+        const MapWaypointMarker(
+          point: GeoPoint(36.94, 31.17),
+          name: 'Aspendos',
+        ),
+      );
+      expect(map.routeGeometry, controller.route!.geometryPoints);
+      expect(map.routeGeometry, hasLength(3));
+      // The added place's card shows a badge instead of the add button.
+      expect(find.text('Ara durak olarak eklendi', skipOffstage: false),
+          findsOneWidget);
+      expect(find.byType(RecommendationAddButton, skipOffstage: false),
+          findsNothing);
+    });
+
+    testWidgets('a failure keeps the route and shows a floating SnackBar',
+        (tester) async {
+      final controller = await plannerWithSession(
+        (_) async => throw const RouteException('offline'),
+      );
+      await tester.pumpWidget(_app(controller));
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(
+        () => controller.waypointSelection!.addPlace(_place),
+      );
+      await tester.pumpAndSettle();
+
+      final map = tester.widget<MapScreen>(find.byType(MapScreen));
+      expect(map.waypoint, isNull);
+      expect(map.routeGeometry, _route.geometryPoints);
+      expect(
+        find.text(RoutePlannerController.waypointErrorMessage),
+        findsOneWidget,
+      );
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.behavior, SnackBarBehavior.floating);
+      // The message sits above the collapsed recommendation sheet. (The
+      // SnackBar widget's own box includes its margin, so the text is
+      // measured instead.)
+      final sheetHeaderTop = tester
+          .getTopLeft(find.byKey(const Key('recommendation_panel_toggle')));
+      final messageBottom = tester.getBottomLeft(
+        find.text(RoutePlannerController.waypointErrorMessage),
+      );
+      expect(messageBottom.dy, lessThan(sheetHeaderTop.dy));
     });
   });
 }

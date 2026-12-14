@@ -4,6 +4,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import '../../core/config/mapbox_config.dart';
 import 'geo_point.dart';
 import 'map_place_marker.dart';
+import 'map_waypoint_marker.dart';
 import 'route_camera.dart';
 import 'route_end_markers.dart';
 import 'route_endpoint_label.dart';
@@ -13,6 +14,10 @@ import 'route_line.dart';
 /// marks them as "A" and "B", draws [routeGeometry] between them and fits the
 /// camera so the whole route is visible; otherwise it shows the whole of
 /// Türkiye. Tapping A or B shows its city name near the top of the map.
+///
+/// An optional [waypoint] (a tourist place added to the route) is drawn as a
+/// purple "1" marker between them; tapping it shows "Ara durak: <name>"
+/// (SCRUM-118).
 class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
@@ -21,6 +26,7 @@ class MapScreen extends StatefulWidget {
     this.originLabel,
     this.destinationLabel,
     this.routeGeometry = const [],
+    this.waypoint,
     this.places = const [],
     this.selectedPlaceId,
     this.onPlaceTap,
@@ -45,6 +51,11 @@ class MapScreen extends StatefulWidget {
   /// [destination] when at least two of them are valid coordinates; invalid
   /// points are skipped (see [validRoutePoints]).
   final List<GeoPoint> routeGeometry;
+
+  /// Intermediate stop of the route, if one was added (SCRUM-118). Drawn
+  /// above the route line and place markers but below the A/B markers, and
+  /// included in the camera fit.
+  final MapWaypointMarker? waypoint;
 
   /// Colour of the route line.
   static const Color routeLineColor = Color(0xFF234638);
@@ -107,11 +118,14 @@ class _MapScreenState extends State<MapScreen> {
   MapboxMap? _map;
   PolylineAnnotationManager? _lineManager;
   CircleAnnotationManager? _placeManager;
+  CircleAnnotationManager? _waypointManager;
+  PointAnnotationManager? _waypointLetterManager;
   CircleAnnotationManager? _markerManager;
   PointAnnotationManager? _letterManager;
   Cancelable? _placeTaps;
-  Cancelable? _markerTaps;
-  Cancelable? _letterTaps;
+
+  /// Tap listeners of the A/B and waypoint markers and their letters.
+  final List<Cancelable> _stopTaps = [];
 
   /// Gives access to the city label chip so marker taps can show it.
   final _endpointLabelKey = GlobalKey<RouteEndpointLabelState>();
@@ -133,12 +147,14 @@ class _MapScreenState extends State<MapScreen> {
     super.didUpdateWidget(oldWidget);
     final routeChanged = oldWidget.origin != widget.origin ||
         oldWidget.destination != widget.destination ||
+        oldWidget.waypoint != widget.waypoint ||
         !identical(oldWidget.routeGeometry, widget.routeGeometry);
     final selectionChanged =
         oldWidget.selectedPlaceId != widget.selectedPlaceId;
 
     if (routeChanged) {
-      // The label belongs to the old route's markers.
+      // The label belongs to the old route's markers. A new or removed
+      // waypoint also redraws the whole route, so its old marker is removed.
       _endpointLabelKey.currentState?.hide();
       _enqueue(_showRoute);
     } else if (selectionChanged ||
@@ -160,11 +176,11 @@ class _MapScreenState extends State<MapScreen> {
 
   void _cancelTapListeners() {
     _placeTaps?.cancel();
-    _markerTaps?.cancel();
-    _letterTaps?.cancel();
     _placeTaps = null;
-    _markerTaps = null;
-    _letterTaps = null;
+    for (final taps in _stopTaps) {
+      taps.cancel();
+    }
+    _stopTaps.clear();
   }
 
   void _enqueue(Future<void> Function() job) {
@@ -213,6 +229,7 @@ class _MapScreenState extends State<MapScreen> {
             key: _endpointLabelKey,
             originLabel: widget.originLabel,
             destinationLabel: widget.destinationLabel,
+            waypointLabel: widget.waypoint?.name,
             topPadding: widget.topPadding,
           ),
         ],
@@ -234,39 +251,63 @@ class _MapScreenState extends State<MapScreen> {
     await _queue;
   }
 
-  /// Draws the route line and end points and fits the camera to them.
-  /// Called when the style loads and whenever the route changes.
+  /// Draws the route line, the end points and the optional waypoint, and
+  /// fits the camera to them. Called when the style loads and whenever the
+  /// route or the waypoint changes.
   Future<void> _showRoute() async {
     final map = _map;
     if (map == null || !_styleLoaded) return;
 
     final origin = _origin;
     final destination = _destination;
+    final waypoint = widget.waypoint;
     // Invalid points (NaN, out of range) are dropped so a broken route never
     // draws a broken line (SCRUM-116).
     final line = validRoutePoints(widget.routeGeometry);
 
     try {
-      // Old markers and letters are removed first, so a new route replaces
-      // them instead of adding a second set.
+      // Old lines, markers and letters are removed first, so a new route
+      // replaces them instead of adding a second set.
       await _lineManager?.deleteAll();
       await _placeManager?.deleteAll();
+      await _waypointManager?.deleteAll();
+      await _waypointLetterManager?.deleteAll();
       await _markerManager?.deleteAll();
       await _letterManager?.deleteAll();
       if (origin == null || destination == null) return;
 
       // Managers are created in drawing order, each one drawn above the
-      // previous: route line, place markers, start/end circles, then the
-      // A/B letters on top. The line manager is always created first, even
-      // without a line, so a later route line can never cover the markers.
+      // previous: route line, place markers, waypoint circle and "1", then
+      // the A/B circles and letters on top. All of them are created on the
+      // first route, even when empty, so a later line or waypoint can never
+      // cover the markers drawn above it.
       final lineManager = _lineManager ??=
           await map.annotations.createPolylineAnnotationManager();
       if (line.length >= 2) await lineManager.create(_routeLine(line));
 
       await _drawPlaces(map);
 
-      final markerManager = _markerManager ??= await _createMarkerManager(map);
-      final letterManager = _letterManager ??= await _createLetterManager(map);
+      final waypointManager =
+          _waypointManager ??= await _createStopCircleManager(map);
+      final waypointLetterManager =
+          _waypointLetterManager ??= await _createStopLetterManager(map);
+      final markerManager =
+          _markerManager ??= await _createStopCircleManager(map);
+      final letterManager =
+          _letterManager ??= await _createStopLetterManager(map);
+
+      // A waypoint with invalid coordinates is skipped, not drawn.
+      final waypointPoint = waypoint != null && isValidGeoPoint(waypoint.point)
+          ? waypoint.point
+          : null;
+      if (waypointPoint != null) {
+        await waypointManager.create(
+          _marker(waypointPoint, RouteEndpoint.waypoint),
+        );
+        await waypointLetterManager.create(
+          _letter(waypointPoint, RouteEndpoint.waypoint),
+        );
+      }
 
       // An end point with invalid coordinates is skipped, not drawn.
       final endpoints = <RouteEndpoint, GeoPoint>{
@@ -286,8 +327,13 @@ class _MapScreenState extends State<MapScreen> {
       }
 
       // With fewer than two valid line points the camera still fits the
-      // end points.
-      final cameraPoints = [...endpoints.values, ...line];
+      // end points and the waypoint.
+      final cameraPoints = routeFitPoints(
+        origin: origin,
+        waypoint: waypointPoint,
+        destination: destination,
+        line: line,
+      );
       if (cameraPoints.isNotEmpty) {
         await _fitCamera(map, routeBoundsForPoints(cameraPoints));
       }
@@ -392,6 +438,8 @@ class _MapScreenState extends State<MapScreen> {
       _map = null;
       _lineManager = null;
       _placeManager = null;
+      _waypointManager = null;
+      _waypointLetterManager = null;
       _markerManager = null;
       _letterManager = null;
       _styleLoaded = false;
@@ -414,31 +462,41 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Future<CircleAnnotationManager> _createMarkerManager(MapboxMap map) async {
+  /// Creates a manager for the A/B or waypoint circles; a tap on one of them
+  /// shows its label.
+  Future<CircleAnnotationManager> _createStopCircleManager(
+    MapboxMap map,
+  ) async {
     final manager = await map.annotations.createCircleAnnotationManager();
-    _markerTaps?.cancel();
-    _markerTaps = manager.tapEvents(
-      onTap: (annotation) => _onEndpointTap(annotation.customData),
+    _stopTaps.add(
+      manager.tapEvents(
+        onTap: (annotation) => _onEndpointTap(annotation.customData),
+      ),
     );
     return manager;
   }
 
-  /// Draws the white "A"/"B" letters over the start and end circles.
-  Future<PointAnnotationManager> _createLetterManager(MapboxMap map) async {
+  /// Creates a manager for the white "A"/"B" or "1" letters drawn over the
+  /// circles.
+  Future<PointAnnotationManager> _createStopLetterManager(
+    MapboxMap map,
+  ) async {
     final manager = await map.annotations.createPointAnnotationManager();
     // Bold font stack; Mapbox falls back to the next font if one is missing.
     await manager.setTextFont(['Open Sans Bold', 'Arial Unicode MS Bold']);
     // Always draw the letters, even where they overlap other map labels.
     await manager.setTextAllowOverlap(true);
     await manager.setTextIgnorePlacement(true);
-    _letterTaps?.cancel();
-    _letterTaps = manager.tapEvents(
-      onTap: (annotation) => _onEndpointTap(annotation.customData),
+    _stopTaps.add(
+      manager.tapEvents(
+        onTap: (annotation) => _onEndpointTap(annotation.customData),
+      ),
     );
     return manager;
   }
 
-  /// Shows the city label when the A or B marker (or its letter) is tapped.
+  /// Shows the label when the A, B or waypoint marker (or its letter) is
+  /// tapped.
   void _onEndpointTap(Map<String, Object>? data) {
     final endpoint = routeEndpointFromCustomData(data);
     if (endpoint != null) _endpointLabelKey.currentState?.show(endpoint);

@@ -11,6 +11,18 @@ void main() {
     expect(RouteEndpoint.destination.color, const Color(0xFF234638));
   });
 
+  test('waypoint is "1" in purple, unlike A, B and the place markers', () {
+    expect(RouteEndpoint.waypoint.letter, '1');
+    expect(RouteEndpoint.waypoint.color, const Color(0xFF7E57C2));
+    final otherColors = {
+      RouteEndpoint.origin.color,
+      RouteEndpoint.destination.color,
+      const Color(0xFF3F7CAC), // MapScreen.placeMarkerColor
+      const Color(0xFFD9534F), // MapScreen.selectedPlaceMarkerColor
+    };
+    expect(otherColors, isNot(contains(RouteEndpoint.waypoint.color)));
+  });
+
   group('routeEndpointLabel', () {
     test('adds the city name after the prefix', () {
       expect(
@@ -21,6 +33,14 @@ void main() {
         routeEndpointLabel(RouteEndpoint.destination, 'Antalya'),
         'Varış: Antalya',
       );
+    });
+
+    test('labels the waypoint with its place name', () {
+      expect(
+        routeEndpointLabel(RouteEndpoint.waypoint, ' Aspendos '),
+        'Ara durak: Aspendos',
+      );
+      expect(routeEndpointLabel(RouteEndpoint.waypoint, null), 'Ara durak');
     });
 
     test('shows only the prefix without a city name', () {
