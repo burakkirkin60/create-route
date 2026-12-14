@@ -3,9 +3,17 @@ export interface CoordinatePoint {
   lng: number;
 }
 
+export interface RouteWaypointInput {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+}
+
 export interface CalculateRouteRequest {
   origin: CoordinatePoint;
   destination: CoordinatePoint;
+  waypoints?: RouteWaypointInput[];
 }
 
 export interface RouteLineStringGeometry {
@@ -16,6 +24,7 @@ export interface RouteLineStringGeometry {
 export interface CalculateRouteResponse {
   origin: CoordinatePoint;
   destination: CoordinatePoint;
+  waypoints?: RouteWaypointInput[];
   distanceMeters: number;
   durationSeconds: number;
   geometry: RouteLineStringGeometry;
