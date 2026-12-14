@@ -1,15 +1,22 @@
 import {
   BadGatewayException,
   BadRequestException,
+  GatewayTimeoutException,
+  HttpException,
+  HttpStatus,
   Injectable,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   CalculateRouteRequest,
   CalculateRouteResponse,
   CoordinatePoint,
+  RouteWaypointInput,
 } from './routes.types.js';
+
+const MAX_SUPPORTED_WAYPOINTS_V1 = 1;
 
 interface MapboxDirectionsResponse {
   code?: string;
@@ -41,13 +48,13 @@ export class RoutesService {
     }
 
     const { origin, destination } = payload;
-    const coordinatesParam = `${origin.lng},${origin.lat};${destination.lng},${destination.lat}`;
-    const url = new URL(
-      `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinatesParam}`,
+    const waypoints = payload.waypoints ?? [];
+    const url = this.buildMapboxDirectionsUrl(
+      origin,
+      destination,
+      waypoints,
+      token,
     );
-    url.searchParams.set('geometries', 'geojson');
-    url.searchParams.set('overview', 'full');
-    url.searchParams.set('access_token', token);
 
     let response: Response;
     try {
@@ -55,13 +62,34 @@ export class RoutesService {
         method: 'GET',
         signal: AbortSignal.timeout(10000),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        throw new GatewayTimeoutException(
+          'Mapbox Directions API request timed out.',
+        );
+      }
       throw new BadGatewayException(
         'Unable to reach Mapbox Directions API.',
       );
     }
 
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        throw new ServiceUnavailableException(
+          'Routing provider authentication failed.',
+        );
+      }
+      if (response.status === 429) {
+        throw new HttpException(
+          'Routing provider rate limit exceeded. Please try again shortly.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      if (response.status === 422) {
+        throw new UnprocessableEntityException(
+          'No drivable route found through the selected waypoint.',
+        );
+      }
       throw new BadGatewayException(
         `Mapbox Directions API returned HTTP ${response.status}.`,
       );
@@ -76,13 +104,38 @@ export class RoutesService {
       );
     }
 
-    return this.parseMapboxResponse(rawData, origin, destination);
+    return this.parseMapboxResponse(rawData, origin, destination, waypoints);
+  }
+
+  buildMapboxDirectionsUrl(
+    origin: CoordinatePoint,
+    destination: CoordinatePoint,
+    waypoints: RouteWaypointInput[],
+    token: string,
+  ): URL {
+    const orderedPoints: CoordinatePoint[] = [
+      origin,
+      ...waypoints.map((wp) => ({ lat: wp.lat, lng: wp.lng })),
+      destination,
+    ];
+    const coordinatesParam = orderedPoints
+      .map((point) => `${point.lng},${point.lat}`)
+      .join(';');
+
+    const url = new URL(
+      `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinatesParam}`,
+    );
+    url.searchParams.set('geometries', 'geojson');
+    url.searchParams.set('overview', 'full');
+    url.searchParams.set('access_token', token);
+    return url;
   }
 
   parseMapboxResponse(
     rawData: unknown,
     origin: CoordinatePoint,
     destination: CoordinatePoint,
+    waypoints: RouteWaypointInput[] = [],
   ): CalculateRouteResponse {
     if (!rawData || typeof rawData !== 'object') {
       throw new BadGatewayException('Unexpected routing response format.');
@@ -90,6 +143,12 @@ export class RoutesService {
 
     const data = rawData as MapboxDirectionsResponse;
     if (data.code && data.code !== 'Ok') {
+      if (data.code === 'NoRoute' || data.code === 'NoSegment') {
+        throw new UnprocessableEntityException(
+          data.message ??
+            'No driving route found between the selected coordinates.',
+        );
+      }
       throw new BadRequestException(
         data.message ?? `Routing failed with code: ${data.code}`,
       );
@@ -97,7 +156,7 @@ export class RoutesService {
 
     const firstRoute = Array.isArray(data.routes) ? data.routes[0] : undefined;
     if (!firstRoute) {
-      throw new BadRequestException(
+      throw new UnprocessableEntityException(
         'No driving route found between the selected coordinates.',
       );
     }
@@ -128,7 +187,9 @@ export class RoutesService {
         !Number.isFinite(point[0]) ||
         !Number.isFinite(point[1])
       ) {
-        throw new BadGatewayException('Invalid coordinate pair in route geometry.');
+        throw new BadGatewayException(
+          'Invalid coordinate pair in route geometry.',
+        );
       }
       return [point[0], point[1]];
     });
@@ -136,6 +197,7 @@ export class RoutesService {
     return {
       origin,
       destination,
+      ...(waypoints.length > 0 ? { waypoints } : {}),
       distanceMeters: Math.round(distance),
       durationSeconds: Math.round(duration),
       geometry: {
@@ -153,13 +215,59 @@ export class RoutesService {
     this.validateCoordinate(payload.origin, 'origin');
     this.validateCoordinate(payload.destination, 'destination');
 
-    if (
-      payload.origin.lat === payload.destination.lat &&
-      payload.origin.lng === payload.destination.lng
-    ) {
+    if (this.areSameCoordinates(payload.origin, payload.destination)) {
       throw new BadRequestException(
         'Origin and destination coordinates cannot be identical.',
       );
+    }
+
+    if (payload.waypoints === undefined) {
+      return;
+    }
+
+    if (!Array.isArray(payload.waypoints)) {
+      throw new BadRequestException('Waypoints must be an array.');
+    }
+
+    if (payload.waypoints.length > MAX_SUPPORTED_WAYPOINTS_V1) {
+      throw new BadRequestException(
+        `Version 1 supports at most ${MAX_SUPPORTED_WAYPOINTS_V1} waypoint.`,
+      );
+    }
+
+    const seenIds = new Set<string>();
+    for (let index = 0; index < payload.waypoints.length; index++) {
+      const wp = payload.waypoints[index];
+      if (!wp || typeof wp !== 'object') {
+        throw new BadRequestException(`Waypoint at index ${index} is invalid.`);
+      }
+      if (typeof wp.id !== 'string' || wp.id.trim().length === 0) {
+        throw new BadRequestException(
+          `Waypoint at index ${index} must have a non-empty id.`,
+        );
+      }
+      if (typeof wp.name !== 'string' || wp.name.trim().length === 0) {
+        throw new BadRequestException(
+          `Waypoint at index ${index} must have a non-empty name.`,
+        );
+      }
+      if (seenIds.has(wp.id)) {
+        throw new BadRequestException(
+          `Duplicate waypoint id "${wp.id}" is not allowed.`,
+        );
+      }
+      seenIds.add(wp.id);
+
+      this.validateCoordinate(wp, `waypoints[${index}]`);
+
+      if (
+        this.areSameCoordinates(wp, payload.origin) ||
+        this.areSameCoordinates(wp, payload.destination)
+      ) {
+        throw new BadRequestException(
+          `Waypoint "${wp.name}" cannot have the same coordinates as origin or destination.`,
+        );
+      }
     }
   }
 
@@ -182,5 +290,10 @@ export class RoutesService {
         `Invalid ${label} coordinates: expected valid lat (-90..90) and lng (-180..180).`,
       );
     }
+  }
+
+  private areSameCoordinates(a: CoordinatePoint, b: CoordinatePoint): boolean {
+    const epsilon = 1e-6;
+    return Math.abs(a.lat - b.lat) < epsilon && Math.abs(a.lng - b.lng) < epsilon;
   }
 }
