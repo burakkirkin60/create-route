@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../../features/city_selection/city_selection_screen.dart';
 import '../../features/places/place_models.dart';
+import '../../features/recommendations/recommendation_selection_controller.dart';
 import '../../features/routing/route_models.dart';
+import '../../features/routing/waypoint_models.dart';
+import '../../features/routing/waypoint_route_session.dart';
 
 /// Calculates a route for the selected cities.
 typedef RouteCalculator = Future<RouteResult> Function(
@@ -31,18 +34,37 @@ enum LoadStatus { idle, loading, success, failure }
 /// the recommendation sheet all read the same data. Network access is
 /// injected through [RouteCalculator] and [RoutePlacesLoader], which keeps the
 /// controller testable without HTTP.
+///
+/// With a [WaypointRouteSession], a recommended place can be added to the
+/// route as a waypoint (SCRUM-118): see [waypointSelection].
 class RoutePlannerController extends ChangeNotifier {
   RoutePlannerController({
     required RouteCalculator calculateRoute,
     required RoutePlacesLoader loadPlaces,
     PlaceMediaLoader? loadPlaceMedia,
+    WaypointRouteSession? waypointSession,
   })  : _calculateRoute = calculateRoute,
         _loadPlaces = loadPlaces,
-        _loadPlaceMedia = loadPlaceMedia;
+        _loadPlaceMedia = loadPlaceMedia,
+        _waypointSession = waypointSession;
 
   final RouteCalculator _calculateRoute;
   final RoutePlacesLoader _loadPlaces;
   final PlaceMediaLoader? _loadPlaceMedia;
+
+  /// Dev3's session that recalculates `A -> place -> B`. Without it, places
+  /// cannot be added to the route.
+  final WaypointRouteSession? _waypointSession;
+
+  /// Dev1's controller behind the "Rotaya Ekle" buttons; see
+  /// [waypointSelection].
+  RecommendationSelectionController? _selection;
+
+  int _waypointErrorCount = 0;
+
+  /// Short message shown when adding a place to the route fails.
+  static const waypointErrorMessage =
+      'Mekân rotaya eklenemedi. Önceki rota korundu.';
 
   String? _startCity;
   String? _destinationCity;
@@ -79,7 +101,29 @@ class RoutePlannerController extends ChangeNotifier {
       );
 
   LoadStatus get routeStatus => _routeStatus;
+
+  /// The current route: `A -> B`, or `A -> waypoint -> B` after a place was
+  /// added. Read by the map and the info bar.
   RouteResult? get route => _route;
+
+  /// The place added between A and B, or null. v1 allows only one; adding
+  /// another place replaces it.
+  Waypoint? get waypoint => _route?.activeWaypoint;
+
+  /// Controller for the recommendation cards' add buttons (Dev1), or null
+  /// when there is no route or no [WaypointRouteSession].
+  ///
+  /// A fresh controller is created for every new route and after every
+  /// added place. Dev1's controller remembers each place it added, so
+  /// reusing it would keep a replaced place marked as "added".
+  RecommendationSelectionController? get waypointSelection => _selection;
+
+  /// Whether the route is being recalculated through a place right now.
+  bool get isAddingWaypoint => _selection?.isLoading ?? false;
+
+  /// Increases on every failed attempt to add a place, so the page can show
+  /// one [waypointErrorMessage] per failure.
+  int get waypointErrorCount => _waypointErrorCount;
 
   LoadStatus get placesStatus => _placesStatus;
   List<PlaceRecommendation> get places => _places;
@@ -171,6 +215,7 @@ class RoutePlannerController extends ChangeNotifier {
     _routeStatus = LoadStatus.loading;
     _route = null;
     _resetPlaces();
+    _replaceSelection(null);
     _notify();
 
     final RouteResult route;
@@ -188,6 +233,12 @@ class RoutePlannerController extends ChangeNotifier {
 
     _route = route;
     _routeStatus = LoadStatus.success;
+    // The new A -> B route is the base for adding a place. clearWaypoint
+    // also drops a recalculation still running for the previous route.
+    _waypointSession
+      ?..clearWaypoint()
+      ..setBaselineRoute(route);
+    _replaceSelection(route);
     _notify();
 
     unawaited(_loadPlacesFor(route, generation));
@@ -219,6 +270,46 @@ class RoutePlannerController extends ChangeNotifier {
     _notify();
   }
 
+  /// Replaces Dev1's selection controller with a fresh one for [route] (or
+  /// none for null). Its add buttons call Dev3's
+  /// [WaypointRouteSession.recalculateForPlace].
+  void _replaceSelection(RouteResult? route) {
+    final old = _selection;
+    if (old != null) {
+      old.removeListener(_onSelectionChanged);
+      // Disposed after the current call stack, because this may run while
+      // the old controller is still notifying its listeners. Its buttons stop
+      // listening when the page rebuilds with the new controller.
+      scheduleMicrotask(old.dispose);
+    }
+    final session = _waypointSession;
+    _selection = route == null || session == null || _disposed
+        ? null
+        : (RecommendationSelectionController(
+            initialRoute: route,
+            onAddPlace: session.recalculateForPlace,
+          )..addListener(_onSelectionChanged));
+  }
+
+  /// Follows Dev1's controller: on success its new route becomes the current
+  /// route; on failure the route stays and an error is reported.
+  void _onSelectionChanged() {
+    final selection = _selection;
+    if (selection == null) return;
+    switch (selection.status) {
+      case RecommendationSelectionStatus.success:
+        final updated = selection.currentRoute;
+        _route = updated;
+        _replaceSelection(updated);
+      case RecommendationSelectionStatus.error:
+        _waypointErrorCount++;
+      case RecommendationSelectionStatus.loading:
+      case RecommendationSelectionStatus.idle:
+        break;
+    }
+    _notify();
+  }
+
   void _resetPlaces() {
     _placesStatus = LoadStatus.idle;
     _places = const [];
@@ -238,6 +329,7 @@ class RoutePlannerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _replaceSelection(null);
     super.dispose();
   }
 }
