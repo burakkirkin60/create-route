@@ -172,4 +172,54 @@ void main() {
       expectTightBounds(bounds, [origin, destination]);
     });
   });
+
+  group('routeFitPoints (SCRUM-118)', () {
+    const ankara = GeoPoint(39.9334, 32.8597);
+    const aspendos = GeoPoint(36.94, 31.17);
+
+    test('includes start, waypoint, destination and the line', () {
+      final points = routeFitPoints(
+        origin: ankara,
+        waypoint: aspendos,
+        destination: antalya,
+        line: const [GeoPoint(38.5, 32.0)],
+      );
+
+      expect(points, const [
+        ankara,
+        aspendos,
+        antalya,
+        GeoPoint(38.5, 32.0),
+      ]);
+    });
+
+    test('a waypoint outside the line widens the camera bounds', () {
+      // The waypoint is west of both end points and the line.
+      const west = GeoPoint(38.0, 27.0);
+      final bounds = routeBoundsForPoints(
+        routeFitPoints(origin: ankara, waypoint: west, destination: antalya),
+      );
+
+      expect(bounds.southWest.longitude, 27.0);
+    });
+
+    test('works without a waypoint', () {
+      expect(
+        routeFitPoints(origin: ankara, destination: antalya),
+        const [ankara, antalya],
+      );
+    });
+
+    test('leaves out invalid points and returns empty without any', () {
+      expect(
+        routeFitPoints(
+          origin: ankara,
+          waypoint: const GeoPoint(double.nan, 31.0),
+          destination: const GeoPoint(95, 30.0),
+        ),
+        const [ankara],
+      );
+      expect(routeFitPoints(), isEmpty);
+    });
+  });
 }

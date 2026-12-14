@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'route_end_markers.dart';
 
 /// A small chip near the top of the map that shows the city of a tapped A/B
-/// marker, e.g. "Başlangıç: Ankara" (SCRUM-117).
+/// marker, e.g. "Başlangıç: Ankara" (SCRUM-117), or the place name of the
+/// tapped waypoint marker, e.g. "Ara durak: Aspendos" (SCRUM-118).
 ///
 /// Shown near the top rather than as a SnackBar so the recommendation sheet
 /// at the bottom of the screen cannot cover it. It hides itself after
@@ -21,6 +22,7 @@ class RouteEndpointLabel extends StatefulWidget {
     super.key,
     this.originLabel,
     this.destinationLabel,
+    this.waypointLabel,
     required this.topPadding,
   });
 
@@ -29,6 +31,9 @@ class RouteEndpointLabel extends StatefulWidget {
 
   /// City name of the destination, if known.
   final String? destinationLabel;
+
+  /// Place name of the intermediate stop, if any.
+  final String? waypointLabel;
 
   /// Distance from the top of the map; matches `MapScreen.topPadding` so the
   /// chip sits just below the area kept free for the info bar.
@@ -78,9 +83,11 @@ class RouteEndpointLabelState extends State<RouteEndpointLabel> {
     final endpoint = _shown;
     if (endpoint == null) return const SizedBox.shrink();
 
-    final city = endpoint == RouteEndpoint.origin
-        ? widget.originLabel
-        : widget.destinationLabel;
+    final city = switch (endpoint) {
+      RouteEndpoint.origin => widget.originLabel,
+      RouteEndpoint.destination => widget.destinationLabel,
+      RouteEndpoint.waypoint => widget.waypointLabel,
+    };
 
     return Positioned(
       top: widget.topPadding,

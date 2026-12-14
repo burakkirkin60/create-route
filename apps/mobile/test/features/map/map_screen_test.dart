@@ -1,5 +1,6 @@
 import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_screen.dart';
+import 'package:create_route/features/map/map_waypoint_marker.dart';
 import 'package:create_route/features/map/route_end_markers.dart';
 import 'package:create_route/features/map/route_endpoint_label.dart';
 import 'package:material_ui/material_ui.dart';
@@ -192,6 +193,77 @@ void main() {
       await tester.pump();
 
       expect(find.text('Başlangıç'), findsOneWidget);
+    });
+  });
+
+  group('waypoint label (SCRUM-118)', () {
+    final chip = find.byKey(RouteEndpointLabel.chipKey);
+
+    Widget map(MapWaypointMarker? waypoint) {
+      return MaterialApp(
+        home: MapScreen(
+          hasAccessToken: true,
+          origin: const GeoPoint(39.9334, 32.8597),
+          destination: const GeoPoint(36.8969, 30.7133),
+          originLabel: 'Ankara',
+          destinationLabel: 'Antalya',
+          waypoint: waypoint,
+        ),
+      );
+    }
+
+    void tapWaypoint(WidgetTester tester) {
+      tester
+          .state<RouteEndpointLabelState>(find.byType(RouteEndpointLabel))
+          .show(RouteEndpoint.waypoint);
+    }
+
+    const aspendos = MapWaypointMarker(
+      point: GeoPoint(36.94, 31.17),
+      name: 'Aspendos',
+    );
+
+    testWidgets('tapping the waypoint shows "Ara durak: <name>"', (
+      tester,
+    ) async {
+      await tester.pumpWidget(map(aspendos));
+
+      tapWaypoint(tester);
+      await tester.pump();
+
+      expect(find.text('Ara durak: Aspendos'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+    });
+
+    testWidgets('a new waypoint removes the old label', (tester) async {
+      await tester.pumpWidget(map(aspendos));
+      tapWaypoint(tester);
+      await tester.pump();
+
+      await tester.pumpWidget(
+        map(
+          const MapWaypointMarker(
+            point: GeoPoint(36.96, 30.85),
+            name: 'Perge',
+          ),
+        ),
+      );
+      expect(chip, findsNothing);
+
+      tapWaypoint(tester);
+      await tester.pump();
+      expect(find.text('Ara durak: Perge'), findsOneWidget);
+      expect(find.text('Ara durak: Aspendos'), findsNothing);
+    });
+
+    testWidgets('removing the waypoint hides its label', (tester) async {
+      await tester.pumpWidget(map(aspendos));
+      tapWaypoint(tester);
+      await tester.pump();
+
+      await tester.pumpWidget(map(null));
+
+      expect(chip, findsNothing);
     });
   });
 }

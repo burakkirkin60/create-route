@@ -1,4 +1,5 @@
 import 'geo_point.dart';
+import 'route_line.dart';
 
 /// The smallest latitude/longitude box that contains a route's two end points.
 class RouteBounds {
@@ -57,4 +58,22 @@ RouteBounds routeBoundsForPoints(Iterable<GeoPoint> points) {
     southWest: GeoPoint(minLat, minLng),
     northEast: GeoPoint(maxLat, maxLng),
   );
+}
+
+/// The points the camera must fit to show the whole route (SCRUM-118): the
+/// start, the optional intermediate stop, the destination and every point of
+/// the route line. Missing or invalid points (see [isValidGeoPoint]) are
+/// left out, so the result may be empty.
+List<GeoPoint> routeFitPoints({
+  GeoPoint? origin,
+  GeoPoint? waypoint,
+  GeoPoint? destination,
+  Iterable<GeoPoint> line = const [],
+}) {
+  return validRoutePoints([
+    if (origin != null) origin,
+    if (waypoint != null) waypoint,
+    if (destination != null) destination,
+    ...line,
+  ]);
 }
