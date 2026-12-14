@@ -1,5 +1,7 @@
 import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_screen.dart';
+import 'package:create_route/features/map/route_end_markers.dart';
+import 'package:create_route/features/map/route_endpoint_label.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,5 +44,154 @@ void main() {
 
     await tester.tap(find.text(MapLoadErrorView.retryLabel));
     expect(retries, 1);
+  });
+
+  testWidgets('keeps the missing-token message when city labels are given', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MapScreen(
+          hasAccessToken: false,
+          origin: GeoPoint(39.9334, 32.8597),
+          destination: GeoPoint(36.8969, 30.7133),
+          originLabel: 'Ankara',
+          destinationLabel: 'Antalya',
+        ),
+      ),
+    );
+
+    expect(find.text(MapScreen.missingTokenMessage), findsOneWidget);
+    expect(find.byType(RouteEndpointLabel), findsNothing);
+  });
+
+  // Real marker taps need the native map, which does not run in widget
+  // tests. The map calls RouteEndpointLabelState.show on a tap, so these
+  // tests call it directly to simulate tapping A or B.
+  group('A/B city label (SCRUM-117)', () {
+    const ankara = GeoPoint(39.9334, 32.8597);
+    const antalya = GeoPoint(36.8969, 30.7133);
+    const izmir = GeoPoint(38.4237, 27.1428);
+    final chip = find.byKey(RouteEndpointLabel.chipKey);
+
+    Widget map({
+      GeoPoint destination = antalya,
+      String? originLabel = 'Ankara',
+      String? destinationLabel = 'Antalya',
+      double topPadding = 80,
+    }) {
+      return MaterialApp(
+        home: MapScreen(
+          hasAccessToken: true,
+          origin: ankara,
+          destination: destination,
+          originLabel: originLabel,
+          destinationLabel: destinationLabel,
+          topPadding: topPadding,
+        ),
+      );
+    }
+
+    void tapEndpoint(WidgetTester tester, RouteEndpoint endpoint) {
+      tester
+          .state<RouteEndpointLabelState>(find.byType(RouteEndpointLabel))
+          .show(endpoint);
+    }
+
+    testWidgets('is hidden until a marker is tapped', (tester) async {
+      await tester.pumpWidget(map());
+
+      expect(chip, findsNothing);
+    });
+
+    testWidgets('tapping A shows the start city below the top padding', (
+      tester,
+    ) async {
+      await tester.pumpWidget(map(topPadding: 80));
+
+      tapEndpoint(tester, RouteEndpoint.origin);
+      await tester.pump();
+
+      expect(find.text('Başlangıç: Ankara'), findsOneWidget);
+      expect(find.text('A'), findsOneWidget);
+      expect(tester.getTopLeft(chip).dy, 80);
+    });
+
+    testWidgets('tapping B after A replaces the label', (tester) async {
+      await tester.pumpWidget(map());
+
+      tapEndpoint(tester, RouteEndpoint.origin);
+      await tester.pump();
+      tapEndpoint(tester, RouteEndpoint.destination);
+      await tester.pump();
+
+      expect(find.text('Varış: Antalya'), findsOneWidget);
+      expect(find.text('Başlangıç: Ankara'), findsNothing);
+      expect(chip, findsOneWidget);
+    });
+
+    testWidgets('hides itself after about 3 seconds', (tester) async {
+      await tester.pumpWidget(map());
+
+      tapEndpoint(tester, RouteEndpoint.origin);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2900));
+      expect(chip, findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(chip, findsNothing);
+    });
+
+    testWidgets('a new tap restarts the 3 second timer', (tester) async {
+      await tester.pumpWidget(map());
+
+      tapEndpoint(tester, RouteEndpoint.origin);
+      await tester.pump(const Duration(seconds: 2));
+      tapEndpoint(tester, RouteEndpoint.destination);
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(find.text('Varış: Antalya'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1, milliseconds: 100));
+      expect(chip, findsNothing);
+    });
+
+    testWidgets('tapping the label hides it', (tester) async {
+      await tester.pumpWidget(map());
+
+      tapEndpoint(tester, RouteEndpoint.destination);
+      await tester.pump();
+      await tester.tap(chip);
+      await tester.pump();
+
+      expect(chip, findsNothing);
+    });
+
+    testWidgets('a new route removes the old label', (tester) async {
+      await tester.pumpWidget(map());
+      tapEndpoint(tester, RouteEndpoint.destination);
+      await tester.pump();
+      expect(find.text('Varış: Antalya'), findsOneWidget);
+
+      await tester.pumpWidget(
+        map(destination: izmir, destinationLabel: 'İzmir'),
+      );
+
+      expect(chip, findsNothing);
+
+      tapEndpoint(tester, RouteEndpoint.destination);
+      await tester.pump();
+      expect(find.text('Varış: İzmir'), findsOneWidget);
+      expect(find.text('Varış: Antalya'), findsNothing);
+    });
+
+    testWidgets('shows only "Başlangıç" without a city name', (tester) async {
+      await tester.pumpWidget(map(originLabel: null));
+
+      tapEndpoint(tester, RouteEndpoint.origin);
+      await tester.pump();
+
+      expect(find.text('Başlangıç'), findsOneWidget);
+    });
   });
 }
