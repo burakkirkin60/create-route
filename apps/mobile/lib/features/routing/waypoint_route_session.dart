@@ -84,6 +84,26 @@ class WaypointRouteSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adapter matching Dev1's `RecommendationRouteUpdater` signature (`SCRUM-112`),
+  /// allowing Dev5 to wire `RecommendationSelectionController` directly to this
+  /// session without extra glue code.
+  Future<RouteResult> recalculateForPlace(
+    PlaceRecommendation place,
+    RouteResult currentRoute,
+  ) async {
+    if (_baselineRoute == null) {
+      setBaselineRoute(currentRoute);
+    }
+    final updated = await applyPlaceAsWaypoint(place);
+    if (updated != null) {
+      return updated;
+    }
+    throw RouteException(
+      _errorMessage ?? 'Unable to recalculate route through ${place.name}.',
+      kind: _errorKind ?? RouteErrorKind.serverError,
+    );
+  }
+
   /// Adds or replaces [place] as the active waypoint on top of [baselineRoute]
   /// and recalculates `A -> Waypoint -> B`.
   Future<RouteResult?> applyPlaceAsWaypoint(
