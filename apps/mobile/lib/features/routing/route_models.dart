@@ -1,4 +1,4 @@
-﻿import '../map/geo_point.dart';
+import '../map/geo_point.dart';
 import 'waypoint_models.dart';
 
 /// Standard route data model produced by the routing service (SCRUM-41, SCRUM-45).

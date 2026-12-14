@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/recommendations/recommendation_detour_data.dart';
+import 'package:create_route/features/recommendations/recommendation_selection_controller.dart';
 import 'package:create_route/features/routing/detour_calculator.dart';
 import 'package:create_route/features/routing/route_models.dart';
 import 'package:create_route/features/routing/route_service.dart';
@@ -129,6 +130,39 @@ void main() {
         const GeoPoint(37.9204, 29.1211),
         ankara,
       ]);
+    });
+
+    test(
+        'rejects invalid origin/destination coordinates without sending HTTP requests',
+        () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      var requestCount = 0;
+      server.listen((HttpRequest request) async {
+        requestCount += 1;
+        await request.response.close();
+      });
+
+      final service = RouteService(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+      );
+      addTearDown(service.close);
+
+      await expectLater(
+        () => service.calculateRouteByCoordinates(
+          originCity: 'Antalya',
+          destinationCity: 'Ankara',
+          origin: const GeoPoint(95.0, 30.7133),
+          destination: ankara,
+        ),
+        throwsA(
+          isA<RouteException>()
+              .having((e) => e.kind, 'kind', RouteErrorKind.invalidInput),
+        ),
+      );
+
+      expect(requestCount, 0);
     });
 
     test(
@@ -295,8 +329,11 @@ void main() {
     });
   });
 
-  group('WaypointRouteSession error preservation & concurrency (SCRUM-47)', () {
-    test('preserves previous valid route when recalculation fails', () async {
+  group(
+      'WaypointRouteSession error preservation, retry & Dev1 bridge (SCRUM-47)',
+      () {
+    test('preserves previous valid route on failure and recovers on retry',
+        () async {
       final baseline = buildBaselineRoute();
       final salda = Waypoint.fromPlaceRecommendation(saldaPlace);
       final pamukkale = Waypoint.fromPlaceRecommendation(pamukkalePlace);
@@ -312,6 +349,17 @@ void main() {
         waypoints: [salda],
       );
 
+      final pamukkaleRoute = RouteResult(
+        originCity: 'Antalya',
+        destinationCity: 'Ankara',
+        origin: antalya,
+        destination: ankara,
+        distanceMeters: 684200,
+        durationSeconds: 28440,
+        geometryPoints: [antalya, pamukkale.coordinate, ankara],
+        waypoints: [pamukkale],
+      );
+
       var shouldFail = false;
       final session = WaypointRouteSession(
         executePlan: (RouteWaypointPlan plan) async {
@@ -320,6 +368,9 @@ void main() {
               'No route found',
               kind: RouteErrorKind.noRouteFound,
             );
+          }
+          if (plan.activeWaypoint?.id == pamukkale.id) {
+            return pamukkaleRoute;
           }
           return saldaRoute;
         },
@@ -339,6 +390,46 @@ void main() {
       expect(session.errorKind, RouteErrorKind.noRouteFound);
       expect(session.activeRoute, saldaRoute);
       expect(session.activeWaypoint, salda);
+
+      // Retrying the same waypoint after transient failure must succeed cleanly.
+      shouldFail = false;
+      final retriedResult = await session.applyWaypoint(pamukkale);
+      expect(retriedResult, pamukkaleRoute);
+      expect(session.hasError, isFalse);
+      expect(session.activeRoute, pamukkaleRoute);
+      expect(session.activeWaypoint, pamukkale);
+    });
+
+    test('integrates directly with Dev1 RecommendationSelectionController',
+        () async {
+      final baseline = buildBaselineRoute();
+      final pamukkale = Waypoint.fromPlaceRecommendation(pamukkalePlace);
+      final pamukkaleRoute = RouteResult(
+        originCity: 'Antalya',
+        destinationCity: 'Ankara',
+        origin: antalya,
+        destination: ankara,
+        distanceMeters: 684200,
+        durationSeconds: 28440,
+        geometryPoints: [antalya, pamukkale.coordinate, ankara],
+        waypoints: [pamukkale],
+      );
+
+      final session = WaypointRouteSession(
+        executePlan: (RouteWaypointPlan plan) async => pamukkaleRoute,
+      );
+
+      final selectionController = RecommendationSelectionController(
+        initialRoute: baseline,
+        onAddPlace: session.recalculateForPlace,
+      );
+      addTearDown(selectionController.dispose);
+
+      final added = await selectionController.addPlace(pamukkalePlace);
+      expect(added, isTrue);
+      expect(selectionController.isAdded(pamukkalePlace.id), isTrue);
+      expect(selectionController.currentRoute, pamukkaleRoute);
+      expect(session.activeWaypoint?.id, pamukkalePlace.id);
     });
 
     test(
