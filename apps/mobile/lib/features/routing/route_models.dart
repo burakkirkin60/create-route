@@ -1,6 +1,7 @@
 import '../map/geo_point.dart';
+import 'waypoint_models.dart';
 
-/// Standard route data model produced by the routing service (SCRUM-41).
+/// Standard route data model produced by the routing service (SCRUM-41, SCRUM-45).
 class RouteResult {
   const RouteResult({
     required this.originCity,
@@ -10,6 +11,7 @@ class RouteResult {
     required this.distanceMeters,
     required this.durationSeconds,
     required this.geometryPoints,
+    this.waypoints = const <Waypoint>[],
   });
 
   final String originCity;
@@ -19,6 +21,11 @@ class RouteResult {
   final int distanceMeters;
   final int durationSeconds;
   final List<GeoPoint> geometryPoints;
+  final List<Waypoint> waypoints;
+
+  bool get hasWaypoint => waypoints.isNotEmpty;
+
+  Waypoint? get activeWaypoint => waypoints.isEmpty ? null : waypoints.first;
 
   /// Total distance formatted in kilometers (e.g., "550.0 km").
   String get formattedDistanceKm =>
@@ -36,12 +43,30 @@ class RouteResult {
   }
 }
 
+/// Typed error categories for routing failures (SCRUM-47).
+enum RouteErrorKind {
+  invalidInput,
+  noRouteFound,
+  timeout,
+  network,
+  rateLimited,
+  unauthorized,
+  serverError,
+  malformedResponse,
+}
+
 /// Exception thrown when route calculation or response parsing fails.
 class RouteException implements Exception {
-  const RouteException(this.message);
+  const RouteException(
+    this.message, {
+    this.kind = RouteErrorKind.serverError,
+    this.statusCode,
+  });
 
   final String message;
+  final RouteErrorKind kind;
+  final int? statusCode;
 
   @override
-  String toString() => 'RouteException: $message';
+  String toString() => 'RouteException($kind):$message';
 }
