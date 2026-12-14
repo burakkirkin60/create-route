@@ -73,6 +73,8 @@ class RoutePlannerPage extends StatelessWidget {
                   MapScreen(
                     origin: route?.origin,
                     destination: route?.destination,
+                    originLabel: route?.originCity,
+                    destinationLabel: route?.destinationCity,
                     routeGeometry: route?.geometryPoints ?? const [],
                     places: _markersFor(planner.places),
                     selectedPlaceId: planner.selectedPlaceId,

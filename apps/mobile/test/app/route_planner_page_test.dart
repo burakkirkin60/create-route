@@ -60,6 +60,25 @@ Future<RoutePlannerController> _plannerWith(
 }
 
 void main() {
+  testWidgets('passes the city names to the map for the A/B labels',
+      (tester) async {
+    final controller = await _plannerWith(
+      (_) async => const RoutePlacesResult(
+        places: [],
+        coverageComplete: true,
+        routeLengthMeters: 480000,
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_app(controller));
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<MapScreen>(find.byType(MapScreen));
+    expect(map.originLabel, 'Ankara');
+    expect(map.destinationLabel, 'Antalya');
+  });
+
   testWidgets('shows route info and a loading message while places load',
       (tester) async {
     final places = Completer<RoutePlacesResult>();

@@ -5,15 +5,21 @@ import '../../core/config/mapbox_config.dart';
 import 'geo_point.dart';
 import 'map_place_marker.dart';
 import 'route_camera.dart';
+import 'route_end_markers.dart';
+import 'route_endpoint_label.dart';
+import 'route_line.dart';
 
 /// Shows a Mapbox map. When both [origin] and [destination] are given, it
-/// marks them, draws [routeGeometry] between them and fits the camera so the
-/// whole route is visible; otherwise it shows the whole of Türkiye.
+/// marks them as "A" and "B", draws [routeGeometry] between them and fits the
+/// camera so the whole route is visible; otherwise it shows the whole of
+/// Türkiye. Tapping A or B shows its city name near the top of the map.
 class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
     this.origin,
     this.destination,
+    this.originLabel,
+    this.destinationLabel,
     this.routeGeometry = const [],
     this.places = const [],
     this.selectedPlaceId,
@@ -29,8 +35,15 @@ class MapScreen extends StatefulWidget {
   /// End point of the route, if any.
   final GeoPoint? destination;
 
+  /// City name shown when the "A" (start) marker is tapped.
+  final String? originLabel;
+
+  /// City name shown when the "B" (destination) marker is tapped.
+  final String? destinationLabel;
+
   /// Points of the calculated route line, drawn between [origin] and
-  /// [destination] when it has at least two points.
+  /// [destination] when at least two of them are valid coordinates; invalid
+  /// points are skipped (see [validRoutePoints]).
   final List<GeoPoint> routeGeometry;
 
   /// Colour of the route line.
@@ -95,7 +108,13 @@ class _MapScreenState extends State<MapScreen> {
   PolylineAnnotationManager? _lineManager;
   CircleAnnotationManager? _placeManager;
   CircleAnnotationManager? _markerManager;
+  PointAnnotationManager? _letterManager;
   Cancelable? _placeTaps;
+  Cancelable? _markerTaps;
+  Cancelable? _letterTaps;
+
+  /// Gives access to the city label chip so marker taps can show it.
+  final _endpointLabelKey = GlobalKey<RouteEndpointLabelState>();
 
   /// Map updates run one after another so a redraw never interleaves with
   /// another one (deleteAll and create are asynchronous).
@@ -119,6 +138,8 @@ class _MapScreenState extends State<MapScreen> {
         oldWidget.selectedPlaceId != widget.selectedPlaceId;
 
     if (routeChanged) {
+      // The label belongs to the old route's markers.
+      _endpointLabelKey.currentState?.hide();
       _enqueue(_showRoute);
     } else if (selectionChanged ||
         !identical(oldWidget.places, widget.places)) {
@@ -133,8 +154,17 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
-    _placeTaps?.cancel();
+    _cancelTapListeners();
     super.dispose();
+  }
+
+  void _cancelTapListeners() {
+    _placeTaps?.cancel();
+    _markerTaps?.cancel();
+    _letterTaps?.cancel();
+    _placeTaps = null;
+    _markerTaps = null;
+    _letterTaps = null;
   }
 
   void _enqueue(Future<void> Function() job) {
@@ -179,6 +209,12 @@ class _MapScreenState extends State<MapScreen> {
             const IgnorePointer(
               child: Center(child: CircularProgressIndicator()),
             ),
+          RouteEndpointLabel(
+            key: _endpointLabelKey,
+            originLabel: widget.originLabel,
+            destinationLabel: widget.destinationLabel,
+            topPadding: widget.topPadding,
+          ),
         ],
       ),
     );
@@ -206,35 +242,55 @@ class _MapScreenState extends State<MapScreen> {
 
     final origin = _origin;
     final destination = _destination;
-    final line = widget.routeGeometry;
+    // Invalid points (NaN, out of range) are dropped so a broken route never
+    // draws a broken line (SCRUM-116).
+    final line = validRoutePoints(widget.routeGeometry);
 
     try {
+      // Old markers and letters are removed first, so a new route replaces
+      // them instead of adding a second set.
       await _lineManager?.deleteAll();
       await _placeManager?.deleteAll();
       await _markerManager?.deleteAll();
+      await _letterManager?.deleteAll();
       if (origin == null || destination == null) return;
 
-      // Managers are created in drawing order: route line, place markers,
-      // then the start and end markers on top.
-      if (line.length >= 2) {
-        final lineManager = _lineManager ??=
-            await map.annotations.createPolylineAnnotationManager();
-        await lineManager.create(_routeLine(line));
-      }
+      // Managers are created in drawing order, each one drawn above the
+      // previous: route line, place markers, start/end circles, then the
+      // A/B letters on top. The line manager is always created first, even
+      // without a line, so a later route line can never cover the markers.
+      final lineManager = _lineManager ??=
+          await map.annotations.createPolylineAnnotationManager();
+      if (line.length >= 2) await lineManager.create(_routeLine(line));
 
       await _drawPlaces(map);
 
-      final markerManager = _markerManager ??=
-          await map.annotations.createCircleAnnotationManager();
-      await markerManager.createMulti([
-        _marker(origin, const Color(0xFFE7A76C)),
-        _marker(destination, const Color(0xFF234638)),
-      ]);
+      final markerManager = _markerManager ??= await _createMarkerManager(map);
+      final letterManager = _letterManager ??= await _createLetterManager(map);
 
-      await _fitCamera(
-        map,
-        routeBoundsForPoints([origin, destination, ...line]),
-      );
+      // An end point with invalid coordinates is skipped, not drawn.
+      final endpoints = <RouteEndpoint, GeoPoint>{
+        if (isValidGeoPoint(origin)) RouteEndpoint.origin: origin,
+        if (isValidGeoPoint(destination))
+          RouteEndpoint.destination: destination,
+      };
+      if (endpoints.isNotEmpty) {
+        await markerManager.createMulti([
+          for (final entry in endpoints.entries)
+            _marker(entry.value, entry.key),
+        ]);
+        await letterManager.createMulti([
+          for (final entry in endpoints.entries)
+            _letter(entry.value, entry.key),
+        ]);
+      }
+
+      // With fewer than two valid line points the camera still fits the
+      // end points.
+      final cameraPoints = [...endpoints.values, ...line];
+      if (cameraPoints.isNotEmpty) {
+        await _fitCamera(map, routeBoundsForPoints(cameraPoints));
+      }
     } catch (error) {
       // The map is still usable without the route, markers or fitted camera.
       debugPrint('MapScreen: could not show the route: $error');
@@ -330,13 +386,14 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _retry() {
-    _placeTaps?.cancel();
-    _placeTaps = null;
+    _cancelTapListeners();
+    _endpointLabelKey.currentState?.hide();
     setState(() {
       _map = null;
       _lineManager = null;
       _placeManager = null;
       _markerManager = null;
+      _letterManager = null;
       _styleLoaded = false;
       _loadFailed = false;
       _attempt++;
@@ -357,13 +414,56 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  CircleAnnotationOptions _marker(GeoPoint point, Color color) {
+  Future<CircleAnnotationManager> _createMarkerManager(MapboxMap map) async {
+    final manager = await map.annotations.createCircleAnnotationManager();
+    _markerTaps?.cancel();
+    _markerTaps = manager.tapEvents(
+      onTap: (annotation) => _onEndpointTap(annotation.customData),
+    );
+    return manager;
+  }
+
+  /// Draws the white "A"/"B" letters over the start and end circles.
+  Future<PointAnnotationManager> _createLetterManager(MapboxMap map) async {
+    final manager = await map.annotations.createPointAnnotationManager();
+    // Bold font stack; Mapbox falls back to the next font if one is missing.
+    await manager.setTextFont(['Open Sans Bold', 'Arial Unicode MS Bold']);
+    // Always draw the letters, even where they overlap other map labels.
+    await manager.setTextAllowOverlap(true);
+    await manager.setTextIgnorePlacement(true);
+    _letterTaps?.cancel();
+    _letterTaps = manager.tapEvents(
+      onTap: (annotation) => _onEndpointTap(annotation.customData),
+    );
+    return manager;
+  }
+
+  /// Shows the city label when the A or B marker (or its letter) is tapped.
+  void _onEndpointTap(Map<String, Object>? data) {
+    final endpoint = routeEndpointFromCustomData(data);
+    if (endpoint != null) _endpointLabelKey.currentState?.show(endpoint);
+  }
+
+  CircleAnnotationOptions _marker(GeoPoint point, RouteEndpoint endpoint) {
     return CircleAnnotationOptions(
       geometry: _toMapboxPoint(point),
-      circleRadius: 9,
-      circleColor: color.toARGB32(),
+      // Large enough for the letter drawn on top.
+      circleRadius: 11,
+      circleColor: endpoint.color.toARGB32(),
       circleStrokeColor: Colors.white.toARGB32(),
       circleStrokeWidth: 3,
+      customData: endpoint.customData,
+    );
+  }
+
+  PointAnnotationOptions _letter(GeoPoint point, RouteEndpoint endpoint) {
+    return PointAnnotationOptions(
+      geometry: _toMapboxPoint(point),
+      textField: endpoint.letter,
+      textColor: Colors.white.toARGB32(),
+      textSize: 13,
+      textAnchor: TextAnchor.CENTER,
+      customData: endpoint.customData,
     );
   }
 
