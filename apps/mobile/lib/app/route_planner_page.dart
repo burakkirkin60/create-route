@@ -32,8 +32,8 @@ import 'state/route_planner_scope.dart';
 /// in the info bar, and the place is drawn as the waypoint marker
 /// (SCRUM-118). The added place's card shows a badge instead of the button;
 /// adding another place replaces it (v1 allows one waypoint). If adding
-/// fails, the previous route stays and a SnackBar explains it. The extra
-/// time/distance per place is still shown in the pending state.
+/// fails, the previous route stays and a SnackBar explains it.
+/// Recommendations display their calculated detour metrics when available.
 class RoutePlannerPage extends StatelessWidget {
   const RoutePlannerPage({
     super.key,
@@ -189,7 +189,7 @@ class _RecommendationsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final places = planner.places;
+    final places = planner.rankedPlaces;
 
     switch (planner.placesStatus) {
       case LoadStatus.idle:
@@ -235,6 +235,7 @@ class _RecommendationsSheet extends StatelessWidget {
             return _SelectablePlaceCard(
               key: ValueKey(place.id),
               place: planner.withLoadedMedia(place),
+              detourState: planner.detourStateFor(place.id),
               selected: place.id == selected?.id,
               isWaypoint: place.id == planner.waypoint?.id,
               selectionController: planner.waypointSelection,
@@ -261,6 +262,7 @@ class _SelectablePlaceCard extends StatelessWidget {
   const _SelectablePlaceCard({
     super.key,
     required this.place,
+    required this.detourState,
     required this.selected,
     required this.onTap,
     this.isWaypoint = false,
@@ -268,6 +270,7 @@ class _SelectablePlaceCard extends StatelessWidget {
   });
 
   final PlaceRecommendation place;
+  final RecommendationDetourState detourState;
   final bool selected;
   final VoidCallback onTap;
 
@@ -304,7 +307,7 @@ class _SelectablePlaceCard extends StatelessWidget {
             children: [
               RecommendationCard(
                 place: place,
-                detourState: const RecommendationDetourState.pending(),
+                detourState: detourState,
                 selectionController: isWaypoint ? null : selectionController,
               ),
               if (isWaypoint)

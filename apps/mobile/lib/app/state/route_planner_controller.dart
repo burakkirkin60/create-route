@@ -1,5 +1,6 @@
 import 'dart:async';
-
+import '../../features/places/place_candidates.dart';
+import '../../features/recommendations/recommendation_detour_data.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../features/city_selection/city_selection_screen.dart';
@@ -23,6 +24,11 @@ typedef RoutePlacesLoader = Future<RoutePlacesResult> Function(
 typedef PlaceMediaLoader = Future<PlaceMedia> Function(
   PlaceRecommendation place,
 );
+typedef PlaceDetourLoader = Future<Map<String, RecommendationDetourState>>
+    Function({
+  required RouteResult baselineRoute,
+  required List<PlaceRecommendation> places,
+});
 
 /// Progress of an asynchronous step (route or places).
 enum LoadStatus { idle, loading, success, failure }
@@ -42,15 +48,21 @@ class RoutePlannerController extends ChangeNotifier {
     required RouteCalculator calculateRoute,
     required RoutePlacesLoader loadPlaces,
     PlaceMediaLoader? loadPlaceMedia,
+    PlaceDetourLoader? loadPlaceDetours,
+    VoidCallback? cancelPlaceDetours,
     WaypointRouteSession? waypointSession,
   })  : _calculateRoute = calculateRoute,
         _loadPlaces = loadPlaces,
         _loadPlaceMedia = loadPlaceMedia,
+        _loadPlaceDetours = loadPlaceDetours,
+        _cancelPlaceDetours = cancelPlaceDetours,
         _waypointSession = waypointSession;
 
   final RouteCalculator _calculateRoute;
   final RoutePlacesLoader _loadPlaces;
   final PlaceMediaLoader? _loadPlaceMedia;
+  final PlaceDetourLoader? _loadPlaceDetours;
+  final VoidCallback? _cancelPlaceDetours;
 
   /// Dev3's session that recalculates `A -> place -> B`. Without it, places
   /// cannot be added to the route.
@@ -75,7 +87,9 @@ class RoutePlannerController extends ChangeNotifier {
   LoadStatus _placesStatus = LoadStatus.idle;
   List<PlaceRecommendation> _places = const [];
   bool _placesCoverageComplete = true;
+  Map<String, RecommendationDetourState> _detourStates = {};
 
+  int _detourRequest = 0;
   String? _selectedPlaceId;
 
   /// Photos and descriptions loaded so far, by place id.
@@ -127,6 +141,13 @@ class RoutePlannerController extends ChangeNotifier {
 
   LoadStatus get placesStatus => _placesStatus;
   List<PlaceRecommendation> get places => _places;
+  List<PlaceRecommendation> get rankedPlaces => sortRecommendationsByDetour(
+        _places,
+        _detourStates,
+      );
+  RecommendationDetourState detourStateFor(String placeId) {
+    return _detourStates[placeId] ?? const RecommendationDetourState.pending();
+  }
 
   /// False when the API reported that part of the route was not searched.
   bool get placesCoverageComplete => _placesCoverageComplete;
@@ -210,6 +231,7 @@ class RoutePlannerController extends ChangeNotifier {
   /// show it. After a successful route, places are loaded in the background.
   Future<RouteResult?> calculateRoute() async {
     final generation = ++_generation;
+    _cancelPlaceDetours?.call();
     final selection = this.selection;
 
     _routeStatus = LoadStatus.loading;
@@ -247,26 +269,95 @@ class RoutePlannerController extends ChangeNotifier {
 
   /// Loads the places again for the current route, e.g. after an error.
   Future<void> retryPlaces() async {
-    final route = _route;
-    if (route == null || _placesStatus == LoadStatus.loading) return;
+    final activeRoute = _route;
+
+    if (activeRoute == null || _placesStatus == LoadStatus.loading) {
+      return;
+    }
+
+    _cancelPlaceDetours?.call();
+
+    final route = _waypointSession?.baselineRoute ?? activeRoute;
+
     await _loadPlacesFor(route, _generation);
   }
 
-  Future<void> _loadPlacesFor(RouteResult route, int generation) async {
+  Future<void> _loadPlacesFor(
+    RouteResult route,
+    int generation,
+  ) async {
+    final request = ++_detourRequest;
+    _detourStates = const {};
     _placesStatus = LoadStatus.loading;
     _notify();
 
     try {
       final result = await _loadPlaces(route);
+
       if (!_isCurrent(generation)) return;
+
       _places = result.places;
       _placesCoverageComplete = result.coverageComplete;
       _placesStatus = LoadStatus.success;
     } catch (_) {
       if (!_isCurrent(generation)) return;
+
       _places = const [];
       _placesStatus = LoadStatus.failure;
     }
+
+    _notify();
+
+    if (_placesStatus == LoadStatus.success && _isCurrent(generation)) {
+      unawaited(_loadDetoursFor(route, generation, request));
+    }
+  }
+
+  Future<void> _loadDetoursFor(
+    RouteResult route,
+    int generation,
+    int request,
+  ) async {
+    final loader = _loadPlaceDetours;
+
+    if (loader == null || _places.isEmpty) return;
+
+    final candidates = selectDetourCandidates(_places);
+
+    if (candidates.isEmpty) return;
+
+    _detourStates = {
+      for (final place in candidates)
+        place.id: const RecommendationDetourState.loading(),
+    };
+
+    _notify();
+
+    try {
+      final states = await loader(
+        baselineRoute: route,
+        places: candidates,
+      );
+
+      if (!_isCurrent(generation) || request != _detourRequest) {
+        return;
+      }
+
+      _detourStates = Map.unmodifiable({
+        for (final place in candidates)
+          place.id: states[place.id] ?? const RecommendationDetourState.error(),
+      });
+    } catch (_) {
+      if (!_isCurrent(generation) || request != _detourRequest) {
+        return;
+      }
+
+      _detourStates = {
+        for (final place in candidates)
+          place.id: const RecommendationDetourState.error(),
+      };
+    }
+
     _notify();
   }
 
@@ -312,6 +403,7 @@ class RoutePlannerController extends ChangeNotifier {
 
   void _resetPlaces() {
     _placesStatus = LoadStatus.idle;
+    _detourStates = const {};
     _places = const [];
     _placesCoverageComplete = true;
     _selectedPlaceId = null;
@@ -329,6 +421,7 @@ class RoutePlannerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelPlaceDetours?.call();
     _replaceSelection(null);
     super.dispose();
   }
