@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config/api_config.dart';
 import '../features/city_selection/city_selection_screen.dart';
 import '../features/places/places_service.dart';
+import '../features/places/place_detour_service.dart';
 import '../features/routing/route_service.dart';
 import '../features/routing/waypoint_route_session.dart';
 import '../features/splash/splash_screen.dart';
@@ -61,11 +62,20 @@ class _CreateRouteAppState extends State<CreateRouteApp> {
       loadPlaces ??= (route) => service.fetchForRoute(route);
       loadPlaceMedia ??= service.fetchMedia;
     }
+    final routeService = _routeService;
+
+    final placeDetourService = routeService == null
+        ? null
+        : PlaceDetourService(
+            routeService: routeService,
+          );
 
     _planner = RoutePlannerController(
       calculateRoute: calculateRoute,
       loadPlaces: loadPlaces,
       loadPlaceMedia: loadPlaceMedia,
+      loadPlaceDetours: placeDetourService?.evaluate,
+      cancelPlaceDetours: placeDetourService?.cancel,
       waypointSession: _waypointSession,
     );
   }
