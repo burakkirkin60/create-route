@@ -159,3 +159,54 @@ test('Handles empty and malformed feature lists', () => {
     [],
   );
 });
+test('Classifies castles without historic metadata as historical', () => {
+  const result = normalizePlaces(
+    createResponse([
+      createFeature({
+        historic: undefined,
+        categories: ['tourism.sights.castle'],
+      }),
+    ]),
+  );
+
+  assert.equal(result[0].category, 'historical');
+});
+
+test('Classifies archaeological sites as historical', () => {
+  const result = normalizePlaces(
+    createResponse([
+      createFeature({
+        historic: undefined,
+        categories: ['tourism.sights.archaeological_site'],
+      }),
+    ]),
+  );
+
+  assert.equal(result[0].category, 'historical');
+});
+
+test('Classifies ordinary museums as touristic', () => {
+  const result = normalizePlaces(
+    createResponse([
+      createFeature({
+        historic: undefined,
+        categories: ['entertainment.museum'],
+      }),
+    ]),
+  );
+
+  assert.equal(result[0].category, 'touristic');
+});
+
+test('Preserves explicit non-historical classification', () => {
+  const result = normalizePlaces(
+    createResponse([
+      createFeature({
+        historic: { type: 'no' },
+        categories: ['tourism.sights.castle'],
+      }),
+    ]),
+  );
+
+  assert.equal(result[0].category, 'touristic');
+});
