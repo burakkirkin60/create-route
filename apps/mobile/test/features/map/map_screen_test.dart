@@ -2,6 +2,7 @@ import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_place_marker.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/map/map_waypoint_marker.dart';
+import 'package:create_route/features/map/place_tap_burst.dart';
 import 'package:create_route/features/map/place_tap_deduper.dart';
 import 'package:create_route/features/map/route_end_markers.dart';
 import 'package:create_route/features/map/route_endpoint_label.dart';
@@ -424,16 +425,20 @@ void main() {
     // selection toggled twice and the layers were redrawn while the
     // callback was still running.
     group('marker tap from the native layers (regression)', () {
-      void layerTap(WidgetTester tester, Object? placeId) {
+      void layerTap(
+        WidgetTester tester,
+        Object? placeId, [
+        PlaceTapLayer layer = PlaceTapLayer.circle,
+      ]) {
         tester
             .state<MapScreenState>(find.byType(MapScreen))
-            .handlePlaceAnnotationTap({'placeId': placeId});
+            .handlePlaceAnnotationTap({'placeId': placeId}, layer: layer);
       }
 
-      // The tap is handled by a zero-delay timer; pump() alone does not
-      // fire it, so time is moved on by 1 ms.
+      // Reports are collected for one burst window (a timer), then one
+      // place is handled.
       Future<void> flushTap(WidgetTester tester) =>
-          tester.pump(const Duration(milliseconds: 1));
+          tester.pump(PlaceTapBurst.defaultWindow);
 
       testWidgets('is handled after the tap callback, not inside it', (
         tester,
@@ -479,6 +484,142 @@ void main() {
         expect(_PlaceMapHost.selected(tester), isNull);
         expect(chip, findsNothing);
         await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      // Regression: in a crowded area one tap on the red marker is also
+      // reported by the neighbours under the finger. It must only clear
+      // the selection, never select a neighbour.
+      testWidgets(
+          'a burst with the selected place and a neighbour only '
+          'clears the selection', (tester) async {
+        await pumpHost(tester);
+        layerTap(tester, 'p1');
+        await flushTap(tester);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+        expect(_PlaceMapHost.selected(tester), 'p1');
+        final tapsBefore = _PlaceMapHost.of(tester).tapCount;
+
+        layerTap(tester, 'p2', PlaceTapLayer.letter);
+        layerTap(tester, 'p1', PlaceTapLayer.selectedCircle);
+        layerTap(tester, 'p2', PlaceTapLayer.circle);
+        layerTap(tester, 'p1', PlaceTapLayer.selectedLetter);
+        await flushTap(tester);
+
+        expect(_PlaceMapHost.selected(tester), isNull);
+        expect(_PlaceMapHost.of(tester).tapCount, tapsBefore + 1);
+        expect(chip, findsNothing);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      testWidgets('a burst with two neighbours selects exactly one', (
+        tester,
+      ) async {
+        await pumpHost(tester);
+
+        layerTap(tester, 'p1', PlaceTapLayer.circle);
+        layerTap(tester, 'p2', PlaceTapLayer.circle);
+        layerTap(tester, 'p2', PlaceTapLayer.letter);
+        layerTap(tester, 'p1', PlaceTapLayer.letter);
+        await flushTap(tester);
+
+        // The letter layer is on top; p2's letter was reported first.
+        expect(_PlaceMapHost.of(tester).tapCount, 1);
+        expect(_PlaceMapHost.selected(tester), 'p2');
+        expect(find.text('Turistik mekân: Kaleiçi'), findsOneWidget);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      testWidgets(
+          'two taps further apart than the burst window are both '
+          'handled', (tester) async {
+        await pumpHost(tester);
+
+        layerTap(tester, 'p1');
+        await tester.pump(const Duration(milliseconds: 100));
+        layerTap(tester, 'p2');
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(_PlaceMapHost.of(tester).tapCount, 2);
+        expect(_PlaceMapHost.selected(tester), 'p2');
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      // Regression: the selected circle and letter are moved from place to
+      // place, and their customData kept naming the first selected place.
+      // A tap on the red marker after A -> B selected A again.
+      group('moved selected marker with stale data', () {
+        void selectedLayerTap(WidgetTester tester, String staleId) {
+          layerTap(tester, staleId, PlaceTapLayer.selectedCircle);
+          layerTap(tester, staleId, PlaceTapLayer.selectedLetter);
+        }
+
+        Future<void> selectByTap(WidgetTester tester, String id) async {
+          layerTap(tester, id, PlaceTapLayer.circle);
+          layerTap(tester, id, PlaceTapLayer.letter);
+          await flushTap(tester);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+        }
+
+        testWidgets('A -> B, then tapping the red marker clears, never A', (
+          tester,
+        ) async {
+          await pumpHost(tester);
+          await selectByTap(tester, 'p1');
+          await selectByTap(tester, 'p2');
+          expect(_PlaceMapHost.selected(tester), 'p2');
+
+          // The selected layers still carry A's id.
+          selectedLayerTap(tester, 'p1');
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.selected(tester), isNull);
+          expect(find.text('Tarihi mekân: Aspendos'), findsNothing);
+          expect(chip, findsNothing);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+        });
+
+        testWidgets('stale data together with a neighbour still clears', (
+          tester,
+        ) async {
+          await pumpHost(tester);
+          await selectByTap(tester, 'p1');
+          await selectByTap(tester, 'p2');
+
+          layerTap(tester, 'p1', PlaceTapLayer.circle); // real neighbour A
+          selectedLayerTap(tester, 'p1');
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.selected(tester), isNull);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+        });
+
+        testWidgets('A -> B -> C moves the selection each time', (
+          tester,
+        ) async {
+          await pumpHost(tester);
+          await selectByTap(tester, 'p1');
+          await selectByTap(tester, 'p2');
+          await selectByTap(tester, 'p3');
+          expect(_PlaceMapHost.selected(tester), 'p3');
+          expect(find.text('Mekân: Çarşı'), findsOneWidget);
+
+          selectedLayerTap(tester, 'p1');
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.selected(tester), isNull);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+        });
+
+        testWidgets('a selected-layer tap with nothing selected is ignored',
+            (tester) async {
+          await pumpHost(tester);
+
+          selectedLayerTap(tester, 'p1');
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.of(tester).tapCount, 0);
+          expect(_PlaceMapHost.selected(tester), isNull);
+        });
       });
 
       testWidgets('ignores taps without a place id', (tester) async {
@@ -538,6 +679,9 @@ class _PlaceMapHost extends StatefulWidget {
 class _PlaceMapHostState extends State<_PlaceMapHost> {
   String? selectedId;
 
+  /// How many times the map reported a place tap.
+  int tapCount = 0;
+
   void select(String? id) => setState(() => selectedId = id);
 
   @override
@@ -550,7 +694,10 @@ class _PlaceMapHostState extends State<_PlaceMapHost> {
       destinationLabel: 'Antalya',
       places: widget.places,
       selectedPlaceId: selectedId,
-      onPlaceTap: (id) => select(id == selectedId ? null : id),
+      onPlaceTap: (id) {
+        tapCount++;
+        select(id == selectedId ? null : id);
+      },
     );
   }
 }
