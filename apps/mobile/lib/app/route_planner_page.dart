@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/config/mapbox_config.dart';
 import '../features/info_bar/route_info_bar_data.dart';
-import '../features/map/geo_point.dart';
 import '../features/map/map_place_marker.dart';
 import '../features/map/map_screen.dart';
 import '../features/map/map_waypoint_marker.dart';
@@ -13,6 +12,7 @@ import '../features/recommendations/recommendation_card.dart';
 import '../features/recommendations/recommendation_detour_data.dart';
 import '../features/recommendations/recommendation_selection_controller.dart';
 import '../features/routing/waypoint_models.dart';
+import 'place_markers.dart';
 import 'state/route_planner_controller.dart';
 import 'state/route_planner_scope.dart';
 
@@ -165,13 +165,9 @@ final Expando<List<MapPlaceMarker>> _markerCache = Expando();
 
 List<MapPlaceMarker> _markersFor(List<PlaceRecommendation> places) {
   if (places.isEmpty) return const [];
-  return _markerCache[places] ??= List.unmodifiable([
-    for (final place in places)
-      MapPlaceMarker(
-        id: place.id,
-        point: GeoPoint(place.latitude, place.longitude),
-      ),
-  ]);
+  // SCRUM-119: invalid coordinates and duplicate ids are filtered out and
+  // each marker carries its name and category (see placeMarkersFor).
+  return _markerCache[places] ??= List.unmodifiable(placeMarkersFor(places));
 }
 
 class _RecommendationsSheet extends StatelessWidget {
