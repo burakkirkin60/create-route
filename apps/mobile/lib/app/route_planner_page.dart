@@ -89,7 +89,10 @@ class RoutePlannerPage extends StatelessWidget {
                     destinationLabel: route?.destinationCity,
                     routeGeometry: route?.geometryPoints ?? const [],
                     waypoint: _waypointMarkerFor(planner.waypoint),
-                    places: _markersFor(planner.places),
+                    places: _markersFor(
+                      planner.places,
+                      waypointId: planner.waypoint?.id,
+                    ),
                     selectedPlaceId: planner.selectedPlaceId,
                     // SCRUM-120: like a card tap, tapping the selected
                     // marker again clears the selection.
@@ -163,15 +166,27 @@ class _WaypointErrorSnackBarState extends State<_WaypointErrorSnackBar> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Map markers per places list, so the map only redraws them when the list
-/// itself changes, not on every rebuild.
-final Expando<List<MapPlaceMarker>> _markerCache = Expando();
+/// Map markers per places list and waypoint, so the map only redraws them
+/// when the list or the added place changes, not on every rebuild (the map
+/// compares the list by identity).
+final Expando<({String? waypointId, List<MapPlaceMarker> markers})>
+    _markerCache = Expando();
 
-List<MapPlaceMarker> _markersFor(List<PlaceRecommendation> places) {
+List<MapPlaceMarker> _markersFor(
+  List<PlaceRecommendation> places, {
+  String? waypointId,
+}) {
   if (places.isEmpty) return const [];
+  final cached = _markerCache[places];
+  if (cached != null && cached.waypointId == waypointId) return cached.markers;
   // SCRUM-119: invalid coordinates and duplicate ids are filtered out and
-  // each marker carries its name and category (see placeMarkersFor).
-  return _markerCache[places] ??= List.unmodifiable(placeMarkersFor(places));
+  // each marker carries its name and category. SCRUM-121: the added place
+  // is left out; it is already drawn as the waypoint marker.
+  final markers = List<MapPlaceMarker>.unmodifiable(
+    placeMarkersFor(places, waypointId: waypointId),
+  );
+  _markerCache[places] = (waypointId: waypointId, markers: markers);
+  return markers;
 }
 
 class _RecommendationsSheet extends StatelessWidget {

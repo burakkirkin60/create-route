@@ -742,7 +742,7 @@ class MapScreenState extends State<MapScreen> {
     final manager = await map.annotations.createCircleAnnotationManager();
     _stopTaps.add(
       manager.tapEvents(
-        onTap: (annotation) => _onEndpointTap(annotation.customData),
+        onTap: (annotation) => handleStopAnnotationTap(annotation.customData),
       ),
     );
     return manager;
@@ -761,7 +761,7 @@ class MapScreenState extends State<MapScreen> {
     await manager.setTextIgnorePlacement(true);
     _stopTaps.add(
       manager.tapEvents(
-        onTap: (annotation) => _onEndpointTap(annotation.customData),
+        onTap: (annotation) => handleStopAnnotationTap(annotation.customData),
       ),
     );
     return manager;
@@ -769,9 +769,17 @@ class MapScreenState extends State<MapScreen> {
 
   /// Shows the label when the A, B or waypoint marker (or its letter) is
   /// tapped.
-  void _onEndpointTap(Map<String, Object>? data) {
+  @visibleForTesting
+  void handleStopAnnotationTap(Map<String, Object?>? data) {
     final endpoint = routeEndpointFromCustomData(data);
-    if (endpoint != null) _endpointLabelKey.currentState?.show(endpoint);
+    if (endpoint == null) return;
+    // SCRUM-121: the A/B and waypoint markers are drawn above the places,
+    // so they win the tap. The place markers underneath report the same
+    // physical tap; drop those reports so no place gets selected (which
+    // would replace this label and move the camera). Only the label chip
+    // changes here, no annotation manager.
+    _placeTapBurst.suppress();
+    _endpointLabelKey.currentState?.show(endpoint);
   }
 
   CircleAnnotationOptions _marker(GeoPoint point, RouteEndpoint endpoint) {

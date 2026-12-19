@@ -180,6 +180,38 @@ void main() {
     expect(find.text('Aspendos', skipOffstage: false), findsOneWidget);
   });
 
+  testWidgets(
+      'a failed reload keeps the old markers on the map and shows '
+      'the same sheet error (SCRUM-121)', (tester) async {
+    var calls = 0;
+    final controller = await _plannerWith((_) async {
+      if (calls++ > 0) throw Exception('Places API error: 503');
+      return const RoutePlacesResult(
+        places: [_place],
+        coverageComplete: true,
+        routeLengthMeters: 480000,
+      );
+    });
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_app(controller));
+    await tester.pumpAndSettle();
+    final markersBefore =
+        tester.widget<MapScreen>(find.byType(MapScreen)).places;
+    expect(markersBefore.map((m) => m.id), ['p1']);
+
+    controller.retryPlaces();
+    await tester.pumpAndSettle();
+
+    final map = tester.widget<MapScreen>(find.byType(MapScreen));
+    expect(map.places, same(markersBefore));
+    expect(
+      find.text('Mekân önerileri alınamadı.', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.text('Tekrar dene', skipOffstage: false), findsOneWidget);
+    expect(find.byType(RecommendationCard, skipOffstage: false), findsNothing);
+  });
+
   group('markers, selection and media (SCRUM-72)', () {
     const second = PlaceRecommendation(
       id: 'p2',
@@ -376,6 +408,44 @@ void main() {
           findsOneWidget);
       expect(find.byType(RecommendationAddButton, skipOffstage: false),
           findsNothing);
+    });
+
+    testWidgets(
+        'the added place is not also drawn as a suggestion marker '
+        '(SCRUM-121)', (tester) async {
+      final controller = await plannerWithSession(
+        (plan) async => RouteResult(
+          originCity: plan.originCity,
+          destinationCity: plan.destinationCity,
+          origin: plan.origin,
+          destination: plan.destination,
+          distanceMeters: 510000,
+          durationSeconds: 19800,
+          geometryPoints: plan.orderedCoordinates,
+          waypoints: plan.waypoints,
+        ),
+      );
+      await tester.pumpWidget(_app(controller));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<MapScreen>(find.byType(MapScreen))
+            .places
+            .map((m) => m.id),
+        ['p1'],
+      );
+
+      await tester.runAsync(
+        () => controller.waypointSelection!.addPlace(_place),
+      );
+      await tester.pumpAndSettle();
+
+      final map = tester.widget<MapScreen>(find.byType(MapScreen));
+      expect(map.waypoint?.name, 'Aspendos');
+      expect(map.places, isEmpty);
+      // Its card is still listed, with the waypoint badge.
+      expect(find.text('Ara durak olarak eklendi', skipOffstage: false),
+          findsOneWidget);
     });
 
     testWidgets('a failure keeps the route and shows a floating SnackBar',

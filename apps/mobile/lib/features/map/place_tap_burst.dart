@@ -65,7 +65,14 @@ class PlaceTapBurst {
   final List<PlaceTapReport> _reports = [];
   Timer? _timer;
 
+  /// Running while place reports are ignored, see [suppress].
+  Timer? _suppressTimer;
+
+  /// Whether place reports are being ignored right now.
+  bool get isSuppressed => _suppressTimer?.isActive ?? false;
+
   void add(PlaceTapReport report) {
+    if (isSuppressed) return;
     _reports.add(report);
     _timer ??= Timer(window, _flush);
   }
@@ -77,10 +84,24 @@ class PlaceTapBurst {
     if (reports.isNotEmpty) onBurst(reports);
   }
 
+  /// Gives the current physical tap to something drawn above the places
+  /// (an A/B or waypoint marker, SCRUM-121): drops the pending reports
+  /// without calling [onBurst] and ignores new ones for [window], since the
+  /// native map may report the places under the finger before or after it.
+  void suppress() {
+    _timer?.cancel();
+    _timer = null;
+    _reports.clear();
+    _suppressTimer?.cancel();
+    _suppressTimer = Timer(window, () => _suppressTimer = null);
+  }
+
   /// Drops any pending reports without calling [onBurst].
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    _suppressTimer?.cancel();
+    _suppressTimer = null;
     _reports.clear();
   }
 }

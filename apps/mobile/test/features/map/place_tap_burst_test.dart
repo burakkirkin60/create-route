@@ -108,5 +108,40 @@ void main() {
 
       expect(bursts, isEmpty);
     });
+
+    group('suppress (SCRUM-121)', () {
+      testWidgets('drops pending reports', (tester) async {
+        final bursts = <List<PlaceTapReport>>[];
+        final burst = PlaceTapBurst(onBurst: bursts.add);
+        addTearDown(burst.dispose);
+
+        burst.add(const PlaceTapReport('p1', _circle));
+        burst.suppress();
+        await tester.pump(PlaceTapBurst.defaultWindow);
+
+        expect(bursts, isEmpty);
+      });
+
+      testWidgets('ignores reports for one window, then accepts again', (
+        tester,
+      ) async {
+        final bursts = <List<PlaceTapReport>>[];
+        final burst = PlaceTapBurst(onBurst: bursts.add);
+        addTearDown(burst.dispose);
+
+        burst.suppress();
+        expect(burst.isSuppressed, isTrue);
+        burst.add(const PlaceTapReport('p1', _letter));
+        await tester.pump(PlaceTapBurst.defaultWindow);
+        expect(bursts, isEmpty);
+        expect(burst.isSuppressed, isFalse);
+
+        burst.add(const PlaceTapReport('p2', _circle));
+        await tester.pump(PlaceTapBurst.defaultWindow);
+        expect(bursts, [
+          const [PlaceTapReport('p2', _circle)],
+        ]);
+      });
+    });
   });
 }

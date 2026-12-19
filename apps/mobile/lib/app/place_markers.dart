@@ -9,14 +9,21 @@ import '../features/places/place_models.dart';
 /// - places whose coordinates fail [isValidGeoPoint] (NaN, infinite, out of
 ///   range) are skipped;
 /// - for a repeated id only the first place is kept, so the map never draws
-///   two markers that answer to the same tap.
-List<MapPlaceMarker> placeMarkersFor(List<PlaceRecommendation> places) {
+///   two markers that answer to the same tap;
+/// - the place with [waypointId], if any, is left out: once added to the
+///   route it is drawn as the purple "1" waypoint marker instead of a
+///   second, normal suggestion marker on top of it (SCRUM-121).
+List<MapPlaceMarker> placeMarkersFor(
+  List<PlaceRecommendation> places, {
+  String? waypointId,
+}) {
   final seenIds = <String>{};
   final markers = <MapPlaceMarker>[];
   for (final place in places) {
     final point = GeoPoint(place.latitude, place.longitude);
     if (!isValidGeoPoint(point)) continue;
     if (!seenIds.add(place.id)) continue;
+    if (place.id == waypointId) continue;
     markers.add(
       MapPlaceMarker(
         id: place.id,
