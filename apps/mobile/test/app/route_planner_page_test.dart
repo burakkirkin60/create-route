@@ -270,6 +270,25 @@ void main() {
       );
     });
 
+    testWidgets('tapping the selected marker again clears it (SCRUM-120)',
+        (tester) async {
+      final controller = await twoPlaces(tester);
+
+      map(tester).onPlaceTap!('p1');
+      await tester.pumpAndSettle();
+      expect(controller.selectedPlaceId, 'p1');
+
+      map(tester).onPlaceTap!('p2');
+      await tester.pumpAndSettle();
+      expect(controller.selectedPlaceId, 'p2');
+
+      map(tester).onPlaceTap!('p2');
+      await tester.pumpAndSettle();
+      expect(controller.selectedPlaceId, isNull);
+      expect(map(tester).selectedPlaceId, isNull);
+      expect(find.byKey(selectedCard, skipOffstage: false), findsNothing);
+    });
+
     testWidgets('tapping a card highlights its marker, tapping again clears it',
         (tester) async {
       final controller = await twoPlaces(tester);

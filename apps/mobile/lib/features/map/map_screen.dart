@@ -5,6 +5,7 @@ import '../../core/config/mapbox_config.dart';
 import 'geo_point.dart';
 import 'map_place_marker.dart';
 import 'map_waypoint_marker.dart';
+import 'place_tap_deduper.dart';
 import 'route_camera.dart';
 import 'route_end_markers.dart';
 import 'route_endpoint_label.dart';
@@ -109,10 +110,12 @@ class MapScreen extends StatefulWidget {
       '(see apps/mobile/README.md).';
 
   @override
-  State<MapScreen> createState() => _MapScreenState();
+  State<MapScreen> createState() => MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+/// State of [MapScreen]. Public only so widget tests can simulate a place
+/// marker tap through [handlePlaceTap]; real taps need the native map.
+class MapScreenState extends State<MapScreen> {
   // Created once and reused so rebuilds do not reset the camera.
   // Mapbox uses (longitude, latitude) order.
   static final _turkeyViewport = CameraViewportState(
@@ -133,6 +136,18 @@ class _MapScreenState extends State<MapScreen> {
   PointAnnotationManager? _letterManager;
   Cancelable? _placeTaps;
   Cancelable? _placeLetterTaps;
+
+  /// One physical tap can arrive through both the circle and the letter
+  /// layer; only the first one is handled.
+  final _placeTapDeduper = PlaceTapDeduper();
+
+  /// The drawn place circles by place id, so a selection-only change can
+  /// restyle two circles instead of redrawing every marker.
+  final Map<String, CircleAnnotation> _placeCircles = {};
+
+  /// Id of the place currently drawn as selected; may lag behind
+  /// `widget.selectedPlaceId` until the queued update has run.
+  String? _drawnSelectedId;
 
   /// Tap listeners of the A/B and waypoint markers and their letters.
   final List<Cancelable> _stopTaps = [];
@@ -162,6 +177,17 @@ class _MapScreenState extends State<MapScreen> {
     final selectionChanged =
         oldWidget.selectedPlaceId != widget.selectedPlaceId;
 
+    // SCRUM-120: a place label belongs to the selected marker. When the
+    // selection moves away from it (cleared, or another place chosen from
+    // the sheet), the label goes too.
+    if (selectionChanged) {
+      final label = _endpointLabelKey.currentState;
+      final shownPlace = label?.shownPlace;
+      if (shownPlace != null && shownPlace.id != widget.selectedPlaceId) {
+        label?.hide();
+      }
+    }
+
     if (routeChanged) {
       // The label belongs to the old route's markers. A new or removed
       // waypoint also redraws the whole route, so its old marker is removed.
@@ -169,10 +195,16 @@ class _MapScreenState extends State<MapScreen> {
       _enqueue(_showRoute);
     } else if (selectionChanged ||
         !identical(oldWidget.places, widget.places)) {
+      final placesChanged = !identical(oldWidget.places, widget.places);
       _enqueue(() async {
         final map = _map;
         if (map == null || !_styleLoaded) return;
-        await _drawPlaces(map);
+        if (placesChanged) {
+          await _redrawPlaces(map);
+        } else {
+          // Selection only: restyle the old and new selected circles.
+          await _updatePlaceSelection(map);
+        }
         if (selectionChanged) await _focusSelectedPlace(map);
       });
     }
@@ -181,6 +213,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void dispose() {
     _cancelTapListeners();
+    _placeTapDeduper.dispose();
     super.dispose();
   }
 
@@ -283,6 +316,7 @@ class _MapScreenState extends State<MapScreen> {
       await _lineManager?.deleteAll();
       await _placeManager?.deleteAll();
       await _placeLetterManager?.deleteAll();
+      _forgetDrawnPlaces();
       await _waypointManager?.deleteAll();
       await _waypointLetterManager?.deleteAll();
       await _markerManager?.deleteAll();
@@ -299,7 +333,7 @@ class _MapScreenState extends State<MapScreen> {
           await map.annotations.createPolylineAnnotationManager();
       if (line.length >= 2) await lineManager.create(_routeLine(line));
 
-      await _drawPlaces(map);
+      await _redrawPlaces(map);
 
       final waypointManager =
           _waypointManager ??= await _createStopCircleManager(map);
@@ -381,35 +415,103 @@ class _MapScreenState extends State<MapScreen> {
     // Options are built before anything is deleted, so the old markers are
     // only removed once the new ones are ready.
     final selectedId = widget.selectedPlaceId;
-    final circles = <CircleAnnotationOptions>[];
-    final letters = <PointAnnotationOptions>[];
+    final order = <MapPlaceMarker>[];
     MapPlaceMarker? selected;
     for (final place in widget.places) {
       if (place.id == selectedId) {
         selected = place;
       } else {
-        circles.add(_placeMarker(place, selected: false));
-        letters.add(_placeLetter(place, selected: false));
+        order.add(place);
       }
     }
     // Added last so it is drawn above the other place markers.
-    if (selected != null) {
-      circles.add(_placeMarker(selected, selected: true));
-      letters.add(_placeLetter(selected, selected: true));
-    }
+    if (selected != null) order.add(selected);
 
+    _forgetDrawnPlaces();
     await manager.deleteAll();
     await letterManager.deleteAll();
-    if (circles.isEmpty) return;
-    await manager.createMulti(circles);
-    await letterManager.createMulti(letters);
+    if (order.isEmpty) return;
+
+    final circles = await manager.createMulti([
+      for (final place in order)
+        _placeMarker(place, selected: place.id == selectedId),
+    ]);
+    await letterManager.createMulti([
+      for (final place in order) _placeLetter(place),
+    ]);
+
+    // createMulti returns the annotations in the order of the options.
+    if (circles.length == order.length) {
+      for (var i = 0; i < order.length; i++) {
+        final circle = circles[i];
+        if (circle != null) _placeCircles[order[i].id] = circle;
+      }
+    }
+    _drawnSelectedId = selected?.id;
+  }
+
+  /// [_drawPlaces], and if it fails, one more full redraw of both layers,
+  /// so circles and letters are never left half drawn or out of sync.
+  Future<void> _redrawPlaces(MapboxMap map) async {
+    try {
+      await _drawPlaces(map);
+    } catch (error) {
+      debugPrint('MapScreen: could not draw the places, retrying: $error');
+      try {
+        await _drawPlaces(map);
+      } catch (error) {
+        debugPrint('MapScreen: could not draw the places: $error');
+      }
+    }
+  }
+
+  /// Applies a selection-only change by restyling the previously selected
+  /// circle and the newly selected one with `update`, without deleting and
+  /// recreating the other markers. The letters look the same either way.
+  /// Falls back to a full redraw if a circle is missing or an update fails.
+  Future<void> _updatePlaceSelection(MapboxMap map) async {
+    final manager = _placeManager;
+    final target = widget.selectedPlaceId;
+    final previous = _drawnSelectedId;
+    if (target == previous) return;
+    if (manager == null) return _redrawPlaces(map);
+
+    try {
+      for (final id in {previous, target}) {
+        final place = findPlaceMarker(widget.places, id);
+        // Not a drawn place (for example cleared or unknown): nothing to
+        // restyle.
+        if (place == null) continue;
+        final circle = _placeCircles[place.id];
+        if (circle == null) {
+          throw StateError('no circle drawn for place ${place.id}');
+        }
+        final style = placeCircleStyle(place, selected: id == target);
+        circle
+          ..circleRadius = style.radius
+          ..circleColor = style.color
+          ..circleStrokeWidth = style.strokeWidth
+          ..circleSortKey = style.sortKey;
+        await manager.update(circle);
+      }
+      _drawnSelectedId = target;
+    } catch (error) {
+      debugPrint('MapScreen: could not update the selected place, '
+          'redrawing: $error');
+      await _redrawPlaces(map);
+    }
+  }
+
+  void _forgetDrawnPlaces() {
+    _placeCircles.clear();
+    _drawnSelectedId = null;
   }
 
   Future<CircleAnnotationManager> _createPlaceManager(MapboxMap map) async {
     final manager = await map.annotations.createCircleAnnotationManager();
     _placeTaps?.cancel();
     _placeTaps = manager.tapEvents(
-      onTap: (annotation) => _onPlaceAnnotationTap(annotation.customData),
+      onTap: (annotation) => handlePlaceAnnotationTap(annotation.customData),
     );
     return manager;
   }
@@ -425,14 +527,42 @@ class _MapScreenState extends State<MapScreen> {
     await manager.setTextIgnorePlacement(true);
     _placeLetterTaps?.cancel();
     _placeLetterTaps = manager.tapEvents(
-      onTap: (annotation) => _onPlaceAnnotationTap(annotation.customData),
+      onTap: (annotation) => handlePlaceAnnotationTap(annotation.customData),
     );
     return manager;
   }
 
-  void _onPlaceAnnotationTap(Map<String, Object>? data) {
+  /// Called by the circle and letter layers' tap listeners.
+  ///
+  /// The same tap can come from both layers, so it is deduplicated. It is
+  /// then handled on a later event-loop turn: changing the selection
+  /// redraws the place layers, and mapbox_maps_flutter 2.31.1 fails (and
+  /// leaves the circle layer empty) when a manager is changed while its own
+  /// tap callback is still running.
+  @visibleForTesting
+  void handlePlaceAnnotationTap(Map<String, Object?>? data) {
     final placeId = data?['placeId'];
-    if (placeId is String) widget.onPlaceTap?.call(placeId);
+    if (placeId is! String || !_placeTapDeduper.accept(placeId)) return;
+    Future<void>.delayed(Duration.zero, () {
+      if (mounted) handlePlaceTap(placeId);
+    });
+  }
+
+  /// Handles a tap on the place marker [placeId] (SCRUM-120): shows its
+  /// name in the label chip and reports the tap through
+  /// [MapScreen.onPlaceTap]. An unknown id or an empty name shows no label.
+  /// If the tap clears the selection (tapping the selected marker again),
+  /// [didUpdateWidget] hides the label once the new selection arrives.
+  @visibleForTesting
+  void handlePlaceTap(String placeId) {
+    final place = findPlaceMarker(widget.places, placeId);
+    final label = _endpointLabelKey.currentState;
+    if (place == null) {
+      label?.hide();
+    } else {
+      label?.showPlace(place);
+    }
+    widget.onPlaceTap?.call(placeId);
   }
 
   /// Moves the camera to the selected place, zooming in a little if the map
@@ -468,31 +598,27 @@ class _MapScreenState extends State<MapScreen> {
     MapPlaceMarker place, {
     required bool selected,
   }) {
+    final style = placeCircleStyle(place, selected: selected);
     return CircleAnnotationOptions(
       geometry: _toMapboxPoint(place.point),
-      // Large enough for the category letter drawn on top.
-      circleRadius: selected ? 12 : 9,
-      circleColor:
-          (selected ? MapScreen.selectedPlaceMarkerColor : place.category.color)
-              .toARGB32(),
+      circleRadius: style.radius,
+      circleColor: style.color,
       circleStrokeColor: Colors.white.toARGB32(),
-      circleStrokeWidth: selected ? 3 : 2,
-      circleSortKey: selected ? 1 : 0,
+      circleStrokeWidth: style.strokeWidth,
+      circleSortKey: style.sortKey,
       customData: {'placeId': place.id},
     );
   }
 
-  PointAnnotationOptions _placeLetter(
-    MapPlaceMarker place, {
-    required bool selected,
-  }) {
+  /// The category letter. It looks the same whether or not the place is
+  /// selected, so a selection change only has to restyle circles.
+  PointAnnotationOptions _placeLetter(MapPlaceMarker place) {
     return PointAnnotationOptions(
       geometry: _toMapboxPoint(place.point),
       textField: place.category.letter,
       textColor: Colors.white.toARGB32(),
-      textSize: selected ? 13 : 11,
+      textSize: 11,
       textAnchor: TextAnchor.CENTER,
-      symbolSortKey: selected ? 1 : 0,
       customData: {'placeId': place.id},
     );
   }
@@ -505,6 +631,8 @@ class _MapScreenState extends State<MapScreen> {
       _lineManager = null;
       _placeManager = null;
       _placeLetterManager = null;
+      _placeCircles.clear();
+      _drawnSelectedId = null;
       _waypointManager = null;
       _waypointLetterManager = null;
       _markerManager = null;
@@ -651,4 +779,30 @@ class MapLoadErrorView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The marker with [placeId] in [places], or `null` when there is none.
+MapPlaceMarker? findPlaceMarker(List<MapPlaceMarker> places, String? placeId) {
+  if (placeId == null) return null;
+  for (final place in places) {
+    if (place.id == placeId) return place;
+  }
+  return null;
+}
+
+/// Look of a place circle (SCRUM-119): the selected one is larger, red and
+/// drawn above the others; the rest use their category colour. Shared by
+/// the first draw and the in-place selection update so both look the same.
+@visibleForTesting
+({double radius, int color, double strokeWidth, double sortKey})
+    placeCircleStyle(MapPlaceMarker place, {required bool selected}) {
+  return (
+    // Large enough for the category letter drawn on top.
+    radius: selected ? 12 : 9,
+    color:
+        (selected ? MapScreen.selectedPlaceMarkerColor : place.category.color)
+            .toARGB32(),
+    strokeWidth: selected ? 3 : 2,
+    sortKey: selected ? 1 : 0,
+  );
 }

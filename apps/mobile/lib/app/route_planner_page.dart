@@ -91,7 +91,11 @@ class RoutePlannerPage extends StatelessWidget {
                     waypoint: _waypointMarkerFor(planner.waypoint),
                     places: _markersFor(planner.places),
                     selectedPlaceId: planner.selectedPlaceId,
-                    onPlaceTap: planner.selectPlace,
+                    // SCRUM-120: like a card tap, tapping the selected
+                    // marker again clears the selection.
+                    onPlaceTap: (id) => planner.selectPlace(
+                      id == planner.selectedPlaceId ? null : id,
+                    ),
                     topPadding: 24,
                     bottomPadding: 100,
                     hasAccessToken: hasMapAccessToken,

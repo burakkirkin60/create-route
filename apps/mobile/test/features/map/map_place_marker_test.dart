@@ -2,6 +2,7 @@ import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/map/map_place_marker.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/map/route_end_markers.dart';
+import 'package:create_route/features/map/route_endpoint_label.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -96,6 +97,53 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('place label helpers (SCRUM-120)', () {
+    const places = [
+      MapPlaceMarker(
+        id: 'p1',
+        point: GeoPoint(37, 31),
+        name: ' Aspendos ',
+        category: PlaceMarkerCategory.historical,
+      ),
+      MapPlaceMarker(id: 'p2', point: GeoPoint(36, 30), name: 'Çarşı'),
+    ];
+
+    test('findPlaceMarker finds by id and returns null otherwise', () {
+      expect(findPlaceMarker(places, 'p2'), places.last);
+      expect(findPlaceMarker(places, 'missing'), isNull);
+      expect(findPlaceMarker(places, null), isNull);
+      expect(findPlaceMarker(const [], 'p1'), isNull);
+    });
+
+    test('placeMarkerLabel adds the Turkish prefix and trims the name', () {
+      expect(placeMarkerLabel(places.first), 'Tarihi mekân: Aspendos');
+      expect(placeMarkerLabel(places.last), 'Mekân: Çarşı');
+    });
+  });
+
+  group('placeCircleStyle', () {
+    const place = MapPlaceMarker(
+      id: 'p1',
+      point: GeoPoint(37, 31),
+      category: PlaceMarkerCategory.historical,
+    );
+
+    test('uses the category colour when not selected', () {
+      final style = placeCircleStyle(place, selected: false);
+      expect(style.color, PlaceMarkerCategory.historical.color.toARGB32());
+      expect(style.sortKey, 0);
+    });
+
+    test('selected is larger, red and drawn on top', () {
+      final normal = placeCircleStyle(place, selected: false);
+      final selected = placeCircleStyle(place, selected: true);
+      expect(selected.color, MapScreen.selectedPlaceMarkerColor.toARGB32());
+      expect(selected.radius, greaterThan(normal.radius));
+      expect(selected.strokeWidth, greaterThan(normal.strokeWidth));
+      expect(selected.sortKey, greaterThan(normal.sortKey));
     });
   });
 }
