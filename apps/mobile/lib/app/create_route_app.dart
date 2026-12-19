@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config/api_config.dart';
 import '../features/city_selection/city_selection_screen.dart';
 import '../features/places/places_service.dart';
+import '../features/places/place_detour_service.dart';
 import '../features/routing/route_service.dart';
+import '../features/routing/waypoint_route_session.dart';
 import '../features/splash/splash_screen.dart';
 import 'route_planner_page.dart';
 import 'state/route_planner_controller.dart';
@@ -36,6 +38,7 @@ class CreateRouteApp extends StatefulWidget {
 class _CreateRouteAppState extends State<CreateRouteApp> {
   RouteService? _routeService;
   PlacesService? _placesService;
+  WaypointRouteSession? _waypointSession;
   late final RoutePlannerController _planner;
 
   @override
@@ -47,6 +50,8 @@ class _CreateRouteAppState extends State<CreateRouteApp> {
       final service = RouteService(baseUrl: apiBaseUrl);
       _routeService = service;
       calculateRoute = service.calculateRouteForSelection;
+      // Recalculates A -> place -> B when a place is added (SCRUM-118).
+      _waypointSession = WaypointRouteSession.withRouteService(service);
     }
 
     var loadPlaces = widget.loadPlaces;
@@ -57,17 +62,28 @@ class _CreateRouteAppState extends State<CreateRouteApp> {
       loadPlaces ??= (route) => service.fetchForRoute(route);
       loadPlaceMedia ??= service.fetchMedia;
     }
+    final routeService = _routeService;
+
+    final placeDetourService = routeService == null
+        ? null
+        : PlaceDetourService(
+            routeService: routeService,
+          );
 
     _planner = RoutePlannerController(
       calculateRoute: calculateRoute,
       loadPlaces: loadPlaces,
       loadPlaceMedia: loadPlaceMedia,
+      loadPlaceDetours: placeDetourService?.evaluate,
+      cancelPlaceDetours: placeDetourService?.cancel,
+      waypointSession: _waypointSession,
     );
   }
 
   @override
   void dispose() {
     _planner.dispose();
+    _waypointSession?.dispose();
     _routeService?.close();
     _placesService?.dispose();
     super.dispose();

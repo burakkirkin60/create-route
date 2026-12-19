@@ -5,6 +5,8 @@ import 'package:create_route/features/city_selection/city_selection_screen.dart'
 import 'package:create_route/features/map/geo_point.dart';
 import 'package:create_route/features/places/place_models.dart';
 import 'package:create_route/features/routing/route_models.dart';
+import 'package:create_route/features/routing/waypoint_models.dart';
+import 'package:create_route/features/routing/waypoint_route_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 RouteResult _route(String from, String to) => RouteResult(
@@ -214,8 +216,7 @@ void main() {
       return controller;
     }
 
-    test('selectPlace selects known places and ignores unknown ids',
-        () async {
+    test('selectPlace selects known places and ignores unknown ids', () async {
       final controller = await plannerWithPlaces();
 
       controller.selectPlace('p2');
@@ -227,6 +228,68 @@ void main() {
 
       controller.selectPlace(null);
       expect(controller.selectedPlace, isNull);
+    });
+
+    // SCRUM-121: reloading the places (retry) with a different result.
+    Future<RoutePlannerController> plannerWithReloads(
+      List<Object> answers,
+    ) async {
+      var call = 0;
+      final controller = RoutePlannerController(
+        calculateRoute: (_) async => _route('Ankara', 'Antalya'),
+        loadPlaces: (_) async {
+          final answer = answers[call++];
+          if (answer is Exception) throw answer;
+          return RoutePlacesResult(
+            places: answer as List<PlaceRecommendation>,
+            coverageComplete: true,
+            routeLengthMeters: 480000,
+          );
+        },
+      )..updateSelection(_selection);
+      await controller.calculateRoute();
+      await pumpEventQueue();
+      return controller;
+    }
+
+    test('a reload without the selected place clears the selection', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        const [_place],
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.places.map((place) => place.id), ['p1']);
+      expect(controller.selectedPlaceId, isNull);
+      expect(controller.selectedPlace, isNull);
+    });
+
+    test('a reload that still has the selected place keeps it', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        const [second],
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.selectedPlaceId, 'p2');
+    });
+
+    test('a failed reload keeps the previous places and selection', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        Exception('Places API error: 503'),
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.placesStatus, LoadStatus.failure);
+      expect(controller.places.map((place) => place.id), ['p1', 'p2']);
+      expect(controller.selectedPlaceId, 'p2');
     });
 
     test('a new route clears the selected place', () async {
@@ -294,6 +357,198 @@ void main() {
       await pumpEventQueue();
 
       expect(controller.withLoadedMedia(_place), same(_place));
+    });
+  });
+
+  // SCRUM-118: adding a recommended place as a waypoint. The fake below
+  // stands in for the network call (RouteService.calculateRouteWithPlan), so
+  // Dev1's selection controller and Dev3's session run unchanged.
+  group('adding a place as a waypoint', () {
+    const perge = PlaceRecommendation(
+      id: 'p2',
+      name: 'Perge',
+      latitude: 36.96,
+      longitude: 30.85,
+      category: 'historic',
+      categories: ['heritage'],
+      distanceFromRouteMeters: 900,
+      distanceFromStartMeters: 420000,
+      media: PlaceMedia(),
+    );
+
+    /// A route through the plan's waypoint, as the API would return it.
+    RouteResult routeThrough(RouteWaypointPlan plan) => RouteResult(
+          originCity: plan.originCity,
+          destinationCity: plan.destinationCity,
+          origin: plan.origin,
+          destination: plan.destination,
+          distanceMeters: 510000,
+          durationSeconds: 19800,
+          geometryPoints: plan.orderedCoordinates,
+          waypoints: plan.waypoints,
+        );
+
+    Future<RoutePlannerController> plannerWith(
+      PlannedRouteExecutor executePlan,
+    ) async {
+      final session = WaypointRouteSession(executePlan: executePlan);
+      final controller = RoutePlannerController(
+        calculateRoute: (_) async => _route('Ankara', 'Antalya'),
+        loadPlaces: (_) async => const RoutePlacesResult(
+          places: [_place, perge],
+          coverageComplete: true,
+          routeLengthMeters: 480000,
+        ),
+        waypointSession: session,
+      )..updateSelection(_selection);
+      addTearDown(() {
+        controller.dispose();
+        session.dispose();
+      });
+      await controller.calculateRoute();
+      await pumpEventQueue();
+      return controller;
+    }
+
+    test('has no add buttons without a waypoint session', () async {
+      final controller = RoutePlannerController(
+        calculateRoute: (_) async => _route('Ankara', 'Antalya'),
+        loadPlaces: (_) async => const RoutePlacesResult(
+          places: [],
+          coverageComplete: true,
+          routeLengthMeters: 0,
+        ),
+      )..updateSelection(_selection);
+      addTearDown(controller.dispose);
+
+      await controller.calculateRoute();
+
+      expect(controller.waypointSelection, isNull);
+      expect(controller.waypoint, isNull);
+    });
+
+    test('success replaces the route with the route through the place',
+        () async {
+      final plans = <RouteWaypointPlan>[];
+      final controller = await plannerWith((plan) async {
+        plans.add(plan);
+        return routeThrough(plan);
+      });
+      final baseline = controller.route!;
+      final firstSelection = controller.waypointSelection!;
+      expect(controller.waypoint, isNull);
+
+      final added = await firstSelection.addPlace(_place);
+
+      expect(added, isTrue);
+      // Ordered A -> place -> B.
+      expect(plans.single.orderedCoordinates, [
+        baseline.origin,
+        const GeoPoint(36.94, 31.17),
+        baseline.destination,
+      ]);
+      expect(controller.route, isNot(same(baseline)));
+      expect(controller.route!.distanceMeters, 510000);
+      expect(controller.waypoint?.id, 'p1');
+      expect(controller.waypoint?.name, 'Aspendos');
+      expect(controller.waypointErrorCount, 0);
+      expect(controller.isAddingWaypoint, isFalse);
+      // A fresh selection controller, so no place is marked "added" twice.
+      expect(controller.waypointSelection, isNot(same(firstSelection)));
+      expect(controller.waypointSelection!.isAdded('p1'), isFalse);
+    });
+
+    test('failure keeps the previous route and reports an error', () async {
+      final controller = await plannerWith(
+        (_) async => throw const RouteException(
+          'offline',
+          kind: RouteErrorKind.network,
+        ),
+      );
+      final baseline = controller.route;
+      final selection = controller.waypointSelection!;
+
+      final added = await selection.addPlace(_place);
+
+      expect(added, isFalse);
+      expect(controller.route, same(baseline));
+      expect(controller.waypoint, isNull);
+      expect(controller.waypointErrorCount, 1);
+      // The same controller stays, so its button can show "Tekrar Dene".
+      expect(controller.waypointSelection, same(selection));
+    });
+
+    test('failure after an added place keeps the route through it', () async {
+      var calls = 0;
+      final controller = await plannerWith((plan) async {
+        calls++;
+        if (calls == 2) throw const RouteException('no route');
+        return routeThrough(plan);
+      });
+      await controller.waypointSelection!.addPlace(_place);
+      final withAspendos = controller.route;
+
+      await controller.waypointSelection!.addPlace(perge);
+
+      expect(controller.route, same(withAspendos));
+      expect(controller.waypoint?.id, 'p1');
+      expect(controller.waypointErrorCount, 1);
+    });
+
+    test('adding another place replaces the waypoint (v1 limit)', () async {
+      final plans = <RouteWaypointPlan>[];
+      final controller = await plannerWith((plan) async {
+        plans.add(plan);
+        return routeThrough(plan);
+      });
+
+      await controller.waypointSelection!.addPlace(_place);
+      await controller.waypointSelection!.addPlace(perge);
+
+      // The second request goes from the original A -> B route, so it
+      // contains only the new place.
+      expect(plans.last.waypoints.map((wp) => wp.id), ['p2']);
+      expect(controller.route!.waypoints.map((wp) => wp.id), ['p2']);
+      expect(controller.waypoint?.name, 'Perge');
+    });
+
+    test('shows progress while the route is recalculated', () async {
+      final pending = Completer<RouteResult>();
+      final controller = await plannerWith((_) => pending.future);
+      final baseline = controller.route;
+
+      final adding = controller.waypointSelection!.addPlace(_place);
+      await pumpEventQueue();
+
+      expect(controller.isAddingWaypoint, isTrue);
+      expect(controller.waypointSelection!.isAdding('p1'), isTrue);
+      expect(controller.route, same(baseline));
+
+      pending.completeError(const RouteException('timeout'));
+      await adding;
+      expect(controller.isAddingWaypoint, isFalse);
+    });
+
+    test('a new route drops the waypoint and ignores a late answer', () async {
+      final pending = Completer<RouteResult>();
+      late RouteWaypointPlan requested;
+      final controller = await plannerWith((plan) {
+        requested = plan;
+        return pending.future;
+      });
+
+      final adding = controller.waypointSelection!.addPlace(_place);
+      await pumpEventQueue();
+
+      final newRoute = await controller.calculateRoute();
+      pending.complete(routeThrough(requested));
+      await adding;
+      await pumpEventQueue();
+
+      expect(controller.route, same(newRoute));
+      expect(controller.waypoint, isNull);
+      expect(controller.waypointErrorCount, 0);
+      expect(controller.waypointSelection!.isLoading, isFalse);
     });
   });
 }

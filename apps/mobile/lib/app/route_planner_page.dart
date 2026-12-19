@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/config/mapbox_config.dart';
 import '../features/info_bar/route_info_bar_data.dart';
-import '../features/map/geo_point.dart';
 import '../features/map/map_place_marker.dart';
 import '../features/map/map_screen.dart';
+import '../features/map/map_waypoint_marker.dart';
+import '../features/map/route_end_markers.dart';
 import '../features/places/place_models.dart';
 import '../features/recommendations/recommendation_bottom_sheet.dart';
 import '../features/recommendations/recommendation_card.dart';
 import '../features/recommendations/recommendation_detour_data.dart';
+import '../features/recommendations/recommendation_selection_controller.dart';
+import '../features/routing/waypoint_models.dart';
+import 'place_markers.dart';
 import 'state/route_planner_controller.dart';
 import 'state/route_planner_scope.dart';
 
@@ -22,9 +26,14 @@ import 'state/route_planner_scope.dart';
 /// the place and highlights its marker. Each card loads its photo and
 /// description (`/places/media`) when it is first built.
 ///
-/// Adding a place to the route and the extra time/distance per place need
-/// waypoint routing in the API (SCRUM-45, SCRUM-112). Until then the cards
-/// show no add button and their detour metrics stay in the pending state.
+/// When the controller has a waypoint session, each card has an add button
+/// (Dev1's `RecommendationAddButton`). Adding a place recalculates
+/// A -> place -> B; the new route then replaces the old one on the map and
+/// in the info bar, and the place is drawn as the waypoint marker
+/// (SCRUM-118). The added place's card shows a badge instead of the button;
+/// adding another place replaces it (v1 allows one waypoint). If adding
+/// fails, the previous route stays and a SnackBar explains it.
+/// Recommendations display their calculated detour metrics when available.
 class RoutePlannerPage extends StatelessWidget {
   const RoutePlannerPage({
     super.key,
@@ -59,7 +68,10 @@ class RoutePlannerPage extends StatelessWidget {
                   Expanded(
                     child: RouteInfoBarData(
                       result: route,
-                      isLoading: planner.routeStatus == LoadStatus.loading,
+                      // Also loading while a place is being added; the bar
+                      // keeps showing the last valid route meanwhile.
+                      isLoading: planner.routeStatus == LoadStatus.loading ||
+                          planner.isAddingWaypoint,
                       hasError: planner.routeStatus == LoadStatus.failure,
                     ),
                   ),
@@ -73,10 +85,20 @@ class RoutePlannerPage extends StatelessWidget {
                   MapScreen(
                     origin: route?.origin,
                     destination: route?.destination,
+                    originLabel: route?.originCity,
+                    destinationLabel: route?.destinationCity,
                     routeGeometry: route?.geometryPoints ?? const [],
-                    places: _markersFor(planner.places),
+                    waypoint: _waypointMarkerFor(planner.waypoint),
+                    places: _markersFor(
+                      planner.places,
+                      waypointId: planner.waypoint?.id,
+                    ),
                     selectedPlaceId: planner.selectedPlaceId,
-                    onPlaceTap: planner.selectPlace,
+                    // SCRUM-120: like a card tap, tapping the selected
+                    // marker again clears the selection.
+                    onPlaceTap: (id) => planner.selectPlace(
+                      id == planner.selectedPlaceId ? null : id,
+                    ),
                     topPadding: 24,
                     bottomPadding: 100,
                     hasAccessToken: hasMapAccessToken,
@@ -85,6 +107,7 @@ class RoutePlannerPage extends StatelessWidget {
                 ],
               ),
             ),
+            _WaypointErrorSnackBar(errorCount: planner.waypointErrorCount),
           ],
         ),
       ),
@@ -92,19 +115,78 @@ class RoutePlannerPage extends StatelessWidget {
   }
 }
 
-/// Map markers per places list, so the map only redraws them when the list
-/// itself changes, not on every rebuild.
-final Expando<List<MapPlaceMarker>> _markerCache = Expando();
+/// The map's view of the added place: just its position and name.
+MapWaypointMarker? _waypointMarkerFor(Waypoint? waypoint) {
+  if (waypoint == null) return null;
+  return MapWaypointMarker(point: waypoint.coordinate, name: waypoint.name);
+}
 
-List<MapPlaceMarker> _markersFor(List<PlaceRecommendation> places) {
+/// Shows a short SnackBar each time adding a place to the route fails
+/// (when [errorCount] increases). It builds nothing itself.
+class _WaypointErrorSnackBar extends StatefulWidget {
+  const _WaypointErrorSnackBar({required this.errorCount});
+
+  final int errorCount;
+
+  /// Keeps the floating SnackBar above the collapsed recommendation sheet
+  /// header (at least 72 px high) instead of covering it.
+  static const bottomMargin = 96.0;
+
+  @override
+  State<_WaypointErrorSnackBar> createState() => _WaypointErrorSnackBarState();
+}
+
+class _WaypointErrorSnackBarState extends State<_WaypointErrorSnackBar> {
+  @override
+  void didUpdateWidget(covariant _WaypointErrorSnackBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.errorCount <= oldWidget.errorCount) return;
+    // Shown after this frame; a SnackBar cannot be shown during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(RoutePlannerController.waypointErrorMessage),
+            // Floating, so it is drawn over the sheet with a gap below it.
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              _WaypointErrorSnackBar.bottomMargin,
+            ),
+          ),
+        );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// Map markers per places list and waypoint, so the map only redraws them
+/// when the list or the added place changes, not on every rebuild (the map
+/// compares the list by identity).
+final Expando<({String? waypointId, List<MapPlaceMarker> markers})>
+    _markerCache = Expando();
+
+List<MapPlaceMarker> _markersFor(
+  List<PlaceRecommendation> places, {
+  String? waypointId,
+}) {
   if (places.isEmpty) return const [];
-  return _markerCache[places] ??= List.unmodifiable([
-    for (final place in places)
-      MapPlaceMarker(
-        id: place.id,
-        point: GeoPoint(place.latitude, place.longitude),
-      ),
-  ]);
+  final cached = _markerCache[places];
+  if (cached != null && cached.waypointId == waypointId) return cached.markers;
+  // SCRUM-119: invalid coordinates and duplicate ids are filtered out and
+  // each marker carries its name and category. SCRUM-121: the added place
+  // is left out; it is already drawn as the waypoint marker.
+  final markers = List<MapPlaceMarker>.unmodifiable(
+    placeMarkersFor(places, waypointId: waypointId),
+  );
+  _markerCache[places] = (waypointId: waypointId, markers: markers);
+  return markers;
 }
 
 class _RecommendationsSheet extends StatelessWidget {
@@ -122,7 +204,7 @@ class _RecommendationsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final places = planner.places;
+    final places = planner.rankedPlaces;
 
     switch (planner.placesStatus) {
       case LoadStatus.idle:
@@ -168,7 +250,10 @@ class _RecommendationsSheet extends StatelessWidget {
             return _SelectablePlaceCard(
               key: ValueKey(place.id),
               place: planner.withLoadedMedia(place),
+              detourState: planner.detourStateFor(place.id),
               selected: place.id == selected?.id,
+              isWaypoint: place.id == planner.waypoint?.id,
+              selectionController: planner.waypointSelection,
               onTap: () => planner.selectPlace(
                 place.id == selected?.id ? null : place.id,
               ),
@@ -192,15 +277,27 @@ class _SelectablePlaceCard extends StatelessWidget {
   const _SelectablePlaceCard({
     super.key,
     required this.place,
+    required this.detourState,
     required this.selected,
     required this.onTap,
+    this.isWaypoint = false,
+    this.selectionController,
   });
 
   final PlaceRecommendation place;
+  final RecommendationDetourState detourState;
   final bool selected;
   final VoidCallback onTap;
 
+  /// Whether this place is the route's current waypoint. Its card shows a
+  /// badge instead of the add button.
+  final bool isWaypoint;
+
+  /// Dev1's controller for the add button; null hides the button.
+  final RecommendationSelectionController? selectionController;
+
   static const selectedKey = Key('selected_place_card');
+  static const waypointBadgeKey = Key('waypoint_badge');
 
   @override
   Widget build(BuildContext context) {
@@ -221,10 +318,65 @@ class _SelectablePlaceCard extends StatelessWidget {
                   ),
                 )
               : null,
-          child: RecommendationCard(
-            place: place,
-            detourState: const RecommendationDetourState.pending(),
+          child: Stack(
+            children: [
+              RecommendationCard(
+                place: place,
+                detourState: detourState,
+                selectionController: isWaypoint ? null : selectionController,
+              ),
+              if (isWaypoint)
+                const Positioned(top: 8, left: 8, child: _WaypointBadge()),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Purple "1 Ara durak" chip on the added place's card, matching its map
+/// marker.
+class _WaypointBadge extends StatelessWidget {
+  const _WaypointBadge();
+
+  static const label = 'Ara durak olarak eklendi';
+
+  @override
+  Widget build(BuildContext context) {
+    const stop = RouteEndpoint.waypoint;
+    return Material(
+      key: _SelectablePlaceCard.waypointBadgeKey,
+      color: stop.color,
+      elevation: 2,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 9,
+              backgroundColor: Colors.white,
+              child: Text(
+                stop.letter,
+                style: TextStyle(
+                  color: stop.color,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
