@@ -146,4 +146,18 @@ void main() {
       expect(selected.sortKey, greaterThan(normal.sortKey));
     });
   });
+
+  group('placeFocusZoomFor (SCRUM-120)', () {
+    test('zooms in close enough to tell city places apart', () {
+      expect(MapScreen.placeFocusZoom, greaterThanOrEqualTo(13));
+      expect(placeFocusZoomFor(5), MapScreen.placeFocusZoom);
+      expect(placeFocusZoomFor(9), MapScreen.placeFocusZoom);
+    });
+
+    test('never zooms out when the map is already closer', () {
+      expect(placeFocusZoomFor(MapScreen.placeFocusZoom),
+          MapScreen.placeFocusZoom);
+      expect(placeFocusZoomFor(15.5), 15.5);
+    });
+  });
 }
