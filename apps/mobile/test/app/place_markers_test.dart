@@ -98,5 +98,29 @@ void main() {
       ];
       expect(placeMarkersFor(places), hasLength(2000));
     });
+
+    group('waypoint (SCRUM-121)', () {
+      final places = [_place('p1'), _place('p2'), _place('p3')];
+
+      test('leaves out the place added as the waypoint', () {
+        expect(
+          placeMarkersFor(places, waypointId: 'p2').map((m) => m.id),
+          ['p1', 'p3'],
+        );
+      });
+
+      test('keeps every place without a waypoint or an unknown one', () {
+        expect(placeMarkersFor(places), hasLength(3));
+        expect(placeMarkersFor(places, waypointId: 'other'), hasLength(3));
+      });
+
+      test('a duplicate of the waypoint id is left out too', () {
+        final markers = placeMarkersFor(
+          [...places, _place('p2', name: 'Copy')],
+          waypointId: 'p2',
+        );
+        expect(markers.map((m) => m.id), ['p1', 'p3']);
+      });
+    });
   });
 }

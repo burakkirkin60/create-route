@@ -299,10 +299,20 @@ class RoutePlannerController extends ChangeNotifier {
       _places = result.places;
       _placesCoverageComplete = result.coverageComplete;
       _placesStatus = LoadStatus.success;
+      // SCRUM-121: a selection whose place is not in the new list is
+      // cleared, so the map and the sheet never point at a missing place.
+      final selectedId = _selectedPlaceId;
+      if (selectedId != null &&
+          !_places.any((place) => place.id == selectedId)) {
+        _selectedPlaceId = null;
+      }
     } catch (_) {
       if (!_isCurrent(generation)) return;
 
-      _places = const [];
+      // SCRUM-121: the previous places (and selection) are kept, so the map
+      // keeps its last valid markers. The sheet only looks at the status
+      // and shows the same error message as before. A new route still
+      // starts from an empty list (see calculateRoute).
       _placesStatus = LoadStatus.failure;
     }
 

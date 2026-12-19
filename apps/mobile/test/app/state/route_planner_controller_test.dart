@@ -216,8 +216,7 @@ void main() {
       return controller;
     }
 
-    test('selectPlace selects known places and ignores unknown ids',
-        () async {
+    test('selectPlace selects known places and ignores unknown ids', () async {
       final controller = await plannerWithPlaces();
 
       controller.selectPlace('p2');
@@ -229,6 +228,68 @@ void main() {
 
       controller.selectPlace(null);
       expect(controller.selectedPlace, isNull);
+    });
+
+    // SCRUM-121: reloading the places (retry) with a different result.
+    Future<RoutePlannerController> plannerWithReloads(
+      List<Object> answers,
+    ) async {
+      var call = 0;
+      final controller = RoutePlannerController(
+        calculateRoute: (_) async => _route('Ankara', 'Antalya'),
+        loadPlaces: (_) async {
+          final answer = answers[call++];
+          if (answer is Exception) throw answer;
+          return RoutePlacesResult(
+            places: answer as List<PlaceRecommendation>,
+            coverageComplete: true,
+            routeLengthMeters: 480000,
+          );
+        },
+      )..updateSelection(_selection);
+      await controller.calculateRoute();
+      await pumpEventQueue();
+      return controller;
+    }
+
+    test('a reload without the selected place clears the selection', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        const [_place],
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.places.map((place) => place.id), ['p1']);
+      expect(controller.selectedPlaceId, isNull);
+      expect(controller.selectedPlace, isNull);
+    });
+
+    test('a reload that still has the selected place keeps it', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        const [second],
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.selectedPlaceId, 'p2');
+    });
+
+    test('a failed reload keeps the previous places and selection', () async {
+      final controller = await plannerWithReloads([
+        const [_place, second],
+        Exception('Places API error: 503'),
+      ]);
+      controller.selectPlace('p2');
+
+      await controller.retryPlaces();
+
+      expect(controller.placesStatus, LoadStatus.failure);
+      expect(controller.places.map((place) => place.id), ['p1', 'p2']);
+      expect(controller.selectedPlaceId, 'p2');
     });
 
     test('a new route clears the selected place', () async {

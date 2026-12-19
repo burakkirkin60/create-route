@@ -622,6 +622,65 @@ void main() {
         });
       });
 
+      // Regression (SCRUM-121): a tap on "A" (or the waypoint "1") was also
+      // reported by a place marker underneath; ~80 ms later that place got
+      // selected, replacing the label and moving the camera.
+      group('A/B and waypoint markers win the tap', () {
+        void stopTap(WidgetTester tester, RouteEndpoint endpoint) {
+          tester
+              .state<MapScreenState>(find.byType(MapScreen))
+              .handleStopAnnotationTap(endpoint.customData);
+        }
+
+        testWidgets('place reports before and after an A tap are dropped', (
+          tester,
+        ) async {
+          await pumpHost(tester);
+
+          layerTap(tester, 'p1', PlaceTapLayer.circle);
+          stopTap(tester, RouteEndpoint.origin);
+          layerTap(tester, 'p1', PlaceTapLayer.letter);
+          await flushTap(tester);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+
+          expect(_PlaceMapHost.of(tester).tapCount, 0);
+          expect(_PlaceMapHost.selected(tester), isNull);
+          expect(find.text('Başlangıç: Ankara'), findsOneWidget);
+        });
+
+        testWidgets('a waypoint tap keeps the selection and its label', (
+          tester,
+        ) async {
+          await pumpHost(tester);
+          layerTap(tester, 'p2');
+          await flushTap(tester);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+          expect(_PlaceMapHost.selected(tester), 'p2');
+
+          // The selected marker sits under the waypoint "1".
+          layerTap(tester, 'p2', PlaceTapLayer.selectedCircle);
+          stopTap(tester, RouteEndpoint.waypoint);
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.selected(tester), 'p2');
+          expect(find.text('Ara durak'), findsOneWidget);
+          expect(find.text('Turistik mekân: Kaleiçi'), findsNothing);
+        });
+
+        testWidgets('a later tap on a place still works', (tester) async {
+          await pumpHost(tester);
+
+          stopTap(tester, RouteEndpoint.origin);
+          await flushTap(tester);
+          layerTap(tester, 'p1');
+          await flushTap(tester);
+
+          expect(_PlaceMapHost.selected(tester), 'p1');
+          expect(find.text('Tarihi mekân: Aspendos'), findsOneWidget);
+          await tester.pump(PlaceTapDeduper.defaultWindow);
+        });
+      });
+
       testWidgets('ignores taps without a place id', (tester) async {
         await pumpHost(tester);
 
