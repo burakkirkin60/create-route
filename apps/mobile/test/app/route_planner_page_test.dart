@@ -5,6 +5,7 @@ import 'package:create_route/app/state/route_planner_controller.dart';
 import 'package:create_route/app/state/route_planner_scope.dart';
 import 'package:create_route/features/city_selection/city_selection_screen.dart';
 import 'package:create_route/features/map/geo_point.dart';
+import 'package:create_route/features/map/map_place_marker.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/map/map_waypoint_marker.dart';
 import 'package:create_route/features/places/place_models.dart';
@@ -219,6 +220,18 @@ void main() {
       expect(markers.map((marker) => marker.id), ['p1', 'p2']);
       expect(markers.last.point, const GeoPoint(36.96, 30.85));
       expect(map(tester).selectedPlaceId, isNull);
+    });
+
+    testWidgets('markers carry the place name and category (SCRUM-119)',
+        (tester) async {
+      await twoPlaces(tester);
+
+      final markers = map(tester).places;
+      expect(markers.map((marker) => marker.name), ['Aspendos', 'Perge']);
+      expect(
+        markers.map((marker) => marker.category),
+        everyElement(PlaceMarkerCategory.historical),
+      );
     });
 
     testWidgets('loads photo and description for the visible cards',

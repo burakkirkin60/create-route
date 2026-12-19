@@ -69,7 +69,12 @@ class MapScreen extends StatefulWidget {
   /// Called with the place id when the user taps a place marker.
   final ValueChanged<String>? onPlaceTap;
 
+  /// Fill of a not selected touristic place (SCRUM-72). Since SCRUM-119
+  /// each category has its own colour: see [PlaceMarkerCategory.color].
   static const Color placeMarkerColor = Color(0xFF3F7CAC);
+
+  /// Fill of the selected place marker, whatever its category; it is also
+  /// drawn larger and above the other place markers.
   static const Color selectedPlaceMarkerColor = Color(0xFFD9534F);
 
   /// Space (in logical pixels) kept free at the top when fitting the route,
@@ -118,11 +123,16 @@ class _MapScreenState extends State<MapScreen> {
   MapboxMap? _map;
   PolylineAnnotationManager? _lineManager;
   CircleAnnotationManager? _placeManager;
+
+  /// Category letters ("H", "T", "•") drawn over the place circles
+  /// (SCRUM-119), directly above [_placeManager] and below the waypoint.
+  PointAnnotationManager? _placeLetterManager;
   CircleAnnotationManager? _waypointManager;
   PointAnnotationManager? _waypointLetterManager;
   CircleAnnotationManager? _markerManager;
   PointAnnotationManager? _letterManager;
   Cancelable? _placeTaps;
+  Cancelable? _placeLetterTaps;
 
   /// Tap listeners of the A/B and waypoint markers and their letters.
   final List<Cancelable> _stopTaps = [];
@@ -177,6 +187,8 @@ class _MapScreenState extends State<MapScreen> {
   void _cancelTapListeners() {
     _placeTaps?.cancel();
     _placeTaps = null;
+    _placeLetterTaps?.cancel();
+    _placeLetterTaps = null;
     for (final taps in _stopTaps) {
       taps.cancel();
     }
@@ -270,6 +282,7 @@ class _MapScreenState extends State<MapScreen> {
       // replaces them instead of adding a second set.
       await _lineManager?.deleteAll();
       await _placeManager?.deleteAll();
+      await _placeLetterManager?.deleteAll();
       await _waypointManager?.deleteAll();
       await _waypointLetterManager?.deleteAll();
       await _markerManager?.deleteAll();
@@ -277,7 +290,8 @@ class _MapScreenState extends State<MapScreen> {
       if (origin == null || destination == null) return;
 
       // Managers are created in drawing order, each one drawn above the
-      // previous: route line, place markers, waypoint circle and "1", then
+      // previous: route line, place circles and their category letters,
+      // waypoint circle and "1", then
       // the A/B circles and letters on top. All of them are created on the
       // first route, even when empty, so a later line or waypoint can never
       // cover the markers drawn above it.
@@ -351,38 +365,74 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _loadFailed = true);
   }
 
-  /// Draws the place markers, the selected one larger and in another colour.
+  /// Draws the place markers: a circle in the category colour with its
+  /// letter on top (SCRUM-119); the selected one larger, red and above the
+  /// others. Each layer is created with a single batch call, so many places
+  /// do not cost one platform round trip each.
   Future<void> _drawPlaces(MapboxMap map) async {
+    // The line manager is created first in _showRoute; waiting for it keeps
+    // the layer order line -> places -> waypoint -> A/B even if the places
+    // arrive before the first route is drawn.
+    if (_lineManager == null) return;
     final manager = _placeManager ??= await _createPlaceManager(map);
-    await manager.deleteAll();
-    if (widget.places.isEmpty) return;
+    final letterManager =
+        _placeLetterManager ??= await _createPlaceLetterManager(map);
 
+    // Options are built before anything is deleted, so the old markers are
+    // only removed once the new ones are ready.
     final selectedId = widget.selectedPlaceId;
-    final options = <CircleAnnotationOptions>[];
+    final circles = <CircleAnnotationOptions>[];
+    final letters = <PointAnnotationOptions>[];
     MapPlaceMarker? selected;
     for (final place in widget.places) {
       if (place.id == selectedId) {
         selected = place;
       } else {
-        options.add(_placeMarker(place, selected: false));
+        circles.add(_placeMarker(place, selected: false));
+        letters.add(_placeLetter(place, selected: false));
       }
     }
     // Added last so it is drawn above the other place markers.
-    if (selected != null) options.add(_placeMarker(selected, selected: true));
+    if (selected != null) {
+      circles.add(_placeMarker(selected, selected: true));
+      letters.add(_placeLetter(selected, selected: true));
+    }
 
-    await manager.createMulti(options);
+    await manager.deleteAll();
+    await letterManager.deleteAll();
+    if (circles.isEmpty) return;
+    await manager.createMulti(circles);
+    await letterManager.createMulti(letters);
   }
 
   Future<CircleAnnotationManager> _createPlaceManager(MapboxMap map) async {
     final manager = await map.annotations.createCircleAnnotationManager();
     _placeTaps?.cancel();
     _placeTaps = manager.tapEvents(
-      onTap: (annotation) {
-        final placeId = annotation.customData?['placeId'];
-        if (placeId is String) widget.onPlaceTap?.call(placeId);
-      },
+      onTap: (annotation) => _onPlaceAnnotationTap(annotation.customData),
     );
     return manager;
+  }
+
+  /// Creates the layer for the category letters. A tap on a letter counts
+  /// as a tap on its place, since the letter covers most of the circle.
+  Future<PointAnnotationManager> _createPlaceLetterManager(
+    MapboxMap map,
+  ) async {
+    final manager = await map.annotations.createPointAnnotationManager();
+    await manager.setTextFont(['Open Sans Bold', 'Arial Unicode MS Bold']);
+    await manager.setTextAllowOverlap(true);
+    await manager.setTextIgnorePlacement(true);
+    _placeLetterTaps?.cancel();
+    _placeLetterTaps = manager.tapEvents(
+      onTap: (annotation) => _onPlaceAnnotationTap(annotation.customData),
+    );
+    return manager;
+  }
+
+  void _onPlaceAnnotationTap(Map<String, Object>? data) {
+    final placeId = data?['placeId'];
+    if (placeId is String) widget.onPlaceTap?.call(placeId);
   }
 
   /// Moves the camera to the selected place, zooming in a little if the map
@@ -420,13 +470,29 @@ class _MapScreenState extends State<MapScreen> {
   }) {
     return CircleAnnotationOptions(
       geometry: _toMapboxPoint(place.point),
-      circleRadius: selected ? 10 : 6,
-      circleColor: (selected
-              ? MapScreen.selectedPlaceMarkerColor
-              : MapScreen.placeMarkerColor)
-          .toARGB32(),
+      // Large enough for the category letter drawn on top.
+      circleRadius: selected ? 12 : 9,
+      circleColor:
+          (selected ? MapScreen.selectedPlaceMarkerColor : place.category.color)
+              .toARGB32(),
       circleStrokeColor: Colors.white.toARGB32(),
       circleStrokeWidth: selected ? 3 : 2,
+      circleSortKey: selected ? 1 : 0,
+      customData: {'placeId': place.id},
+    );
+  }
+
+  PointAnnotationOptions _placeLetter(
+    MapPlaceMarker place, {
+    required bool selected,
+  }) {
+    return PointAnnotationOptions(
+      geometry: _toMapboxPoint(place.point),
+      textField: place.category.letter,
+      textColor: Colors.white.toARGB32(),
+      textSize: selected ? 13 : 11,
+      textAnchor: TextAnchor.CENTER,
+      symbolSortKey: selected ? 1 : 0,
       customData: {'placeId': place.id},
     );
   }
@@ -438,6 +504,7 @@ class _MapScreenState extends State<MapScreen> {
       _map = null;
       _lineManager = null;
       _placeManager = null;
+      _placeLetterManager = null;
       _waypointManager = null;
       _waypointLetterManager = null;
       _markerManager = null;
