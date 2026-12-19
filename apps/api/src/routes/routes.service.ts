@@ -17,6 +17,9 @@ import {
 } from './routes.types.js';
 
 const MAX_SUPPORTED_WAYPOINTS_V1 = 1;
+const MAPBOX_TIMEOUT_MS = 15000;
+const MAPBOX_MAX_ATTEMPTS = 2;
+const MAPBOX_RETRY_DELAY_MS = 300;
 
 interface MapboxDirectionsResponse {
   code?: string;
@@ -56,22 +59,7 @@ export class RoutesService {
       token,
     );
 
-    let response: Response;
-    try {
-      response = await fetch(url.toString(), {
-        method: 'GET',
-        signal: AbortSignal.timeout(10000),
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') {
-        throw new GatewayTimeoutException(
-          'Mapbox Directions API request timed out.',
-        );
-      }
-      throw new BadGatewayException(
-        'Unable to reach Mapbox Directions API.',
-      );
-    }
+    const response = await this.fetchWithRetry(url.toString());
 
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
@@ -105,6 +93,34 @@ export class RoutesService {
     }
 
     return this.parseMapboxResponse(rawData, origin, destination, waypoints);
+  }
+
+  private async fetchWithRetry(url: string): Promise<Response> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= MAPBOX_MAX_ATTEMPTS; attempt++) {
+      try {
+        return await fetch(url, {
+          method: 'GET',
+          signal: AbortSignal.timeout(MAPBOX_TIMEOUT_MS),
+        });
+      } catch (error) {
+        lastError = error;
+        if (attempt < MAPBOX_MAX_ATTEMPTS) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, MAPBOX_RETRY_DELAY_MS),
+          );
+        }
+      }
+    }
+
+    if (lastError instanceof Error && lastError.name === 'TimeoutError') {
+      throw new GatewayTimeoutException(
+        'Mapbox Directions API request timed out.',
+      );
+    }
+    throw new BadGatewayException(
+      'Unable to reach Mapbox Directions API.',
+    );
   }
 
   buildMapboxDirectionsUrl(

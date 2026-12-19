@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/config/mapbox_config.dart';
 import '../features/info_bar/route_info_bar_data.dart';
-import '../features/map/geo_point.dart';
 import '../features/map/map_place_marker.dart';
 import '../features/map/map_screen.dart';
 import '../features/map/map_waypoint_marker.dart';
@@ -13,6 +12,7 @@ import '../features/recommendations/recommendation_card.dart';
 import '../features/recommendations/recommendation_detour_data.dart';
 import '../features/recommendations/recommendation_selection_controller.dart';
 import '../features/routing/waypoint_models.dart';
+import 'place_markers.dart';
 import 'state/route_planner_controller.dart';
 import 'state/route_planner_scope.dart';
 
@@ -89,9 +89,16 @@ class RoutePlannerPage extends StatelessWidget {
                     destinationLabel: route?.destinationCity,
                     routeGeometry: route?.geometryPoints ?? const [],
                     waypoint: _waypointMarkerFor(planner.waypoint),
-                    places: _markersFor(planner.places),
+                    places: _markersFor(
+                      planner.places,
+                      waypointId: planner.waypoint?.id,
+                    ),
                     selectedPlaceId: planner.selectedPlaceId,
-                    onPlaceTap: planner.selectPlace,
+                    // SCRUM-120: like a card tap, tapping the selected
+                    // marker again clears the selection.
+                    onPlaceTap: (id) => planner.selectPlace(
+                      id == planner.selectedPlaceId ? null : id,
+                    ),
                     topPadding: 24,
                     bottomPadding: 100,
                     hasAccessToken: hasMapAccessToken,
@@ -159,19 +166,27 @@ class _WaypointErrorSnackBarState extends State<_WaypointErrorSnackBar> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Map markers per places list, so the map only redraws them when the list
-/// itself changes, not on every rebuild.
-final Expando<List<MapPlaceMarker>> _markerCache = Expando();
+/// Map markers per places list and waypoint, so the map only redraws them
+/// when the list or the added place changes, not on every rebuild (the map
+/// compares the list by identity).
+final Expando<({String? waypointId, List<MapPlaceMarker> markers})>
+    _markerCache = Expando();
 
-List<MapPlaceMarker> _markersFor(List<PlaceRecommendation> places) {
+List<MapPlaceMarker> _markersFor(
+  List<PlaceRecommendation> places, {
+  String? waypointId,
+}) {
   if (places.isEmpty) return const [];
-  return _markerCache[places] ??= List.unmodifiable([
-    for (final place in places)
-      MapPlaceMarker(
-        id: place.id,
-        point: GeoPoint(place.latitude, place.longitude),
-      ),
-  ]);
+  final cached = _markerCache[places];
+  if (cached != null && cached.waypointId == waypointId) return cached.markers;
+  // SCRUM-119: invalid coordinates and duplicate ids are filtered out and
+  // each marker carries its name and category. SCRUM-121: the added place
+  // is left out; it is already drawn as the waypoint marker.
+  final markers = List<MapPlaceMarker>.unmodifiable(
+    placeMarkersFor(places, waypointId: waypointId),
+  );
+  _markerCache[places] = (waypointId: waypointId, markers: markers);
+  return markers;
 }
 
 class _RecommendationsSheet extends StatelessWidget {
