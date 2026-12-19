@@ -16,7 +16,7 @@ class RouteService {
   RouteService({
     String? baseUrl,
     HttpClient? httpClient,
-    this.timeout = const Duration(seconds: 12),
+    this.timeout = const Duration(seconds: 35),
   })  : baseUrl = baseUrl ?? defaultBaseUrl,
         _httpClient = httpClient ?? HttpClient();
 

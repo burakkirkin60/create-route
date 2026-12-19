@@ -67,9 +67,9 @@ export function normalizePlaces(
 
     const categories = Array.isArray(properties.categories)
       ? properties.categories.filter(
-          (category): category is string =>
-            typeof category === 'string',
-        )
+        (category): category is string =>
+          typeof category === 'string',
+      )
       : [];
 
     const historic = asRecord(properties.historic);
@@ -84,9 +84,29 @@ export function normalizePlaces(
       latitude,
       longitude,
 
-      category: historicType && historicType !== 'no'
-        ? 'historical'
-        : 'touristic',
+      category:
+        historicType !== 'no' &&
+          (
+            Boolean(historicType) ||
+            categories.some(category =>
+              [
+                'tourism.sights.archaeological_site',
+                'tourism.sights.castle',
+                'tourism.sights.fort',
+                'tourism.sights.ruines',
+                'tourism.sights.battlefield',
+                'tourism.sights.city_gate',
+                'tourism.sights.memorial.tomb',
+                'tourism.sights.memorial.necropolis',
+                'tourism.sights.memorial.tumulus',
+              ].some(historical =>
+                category === historical ||
+                category.startsWith(`${historical}.`)
+              )
+            )
+          )
+          ? 'historical'
+          : 'touristic',
 
       categories,
 
