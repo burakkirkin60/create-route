@@ -1,6 +1,8 @@
 import 'package:create_route/features/map/geo_point.dart';
+import 'package:create_route/features/map/map_place_marker.dart';
 import 'package:create_route/features/map/map_screen.dart';
 import 'package:create_route/features/map/map_waypoint_marker.dart';
+import 'package:create_route/features/map/place_tap_deduper.dart';
 import 'package:create_route/features/map/route_end_markers.dart';
 import 'package:create_route/features/map/route_endpoint_label.dart';
 import 'package:material_ui/material_ui.dart';
@@ -266,4 +268,289 @@ void main() {
       expect(chip, findsNothing);
     });
   });
+
+  // Real place taps need the native map, so these tests call
+  // MapScreenState.handlePlaceTap, which the marker tap listeners call.
+  group('place name label (SCRUM-120)', () {
+    final chip = find.byKey(RouteEndpointLabel.chipKey);
+    const aspendos = MapPlaceMarker(
+      id: 'p1',
+      point: GeoPoint(36.94, 31.17),
+      name: 'Aspendos',
+      category: PlaceMarkerCategory.historical,
+    );
+    const kaleici = MapPlaceMarker(
+      id: 'p2',
+      point: GeoPoint(36.88, 30.70),
+      name: 'Kaleiçi',
+      category: PlaceMarkerCategory.touristic,
+    );
+    const market = MapPlaceMarker(
+      id: 'p3',
+      point: GeoPoint(36.90, 30.80),
+      name: 'Çarşı',
+    );
+    const unnamed = MapPlaceMarker(
+      id: 'p4',
+      point: GeoPoint(36.91, 30.81),
+      name: '  ',
+    );
+
+    Future<_PlaceMapHostState> pumpHost(WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: _PlaceMapHost(places: [aspendos, kaleici, market, unnamed]),
+        ),
+      );
+      return _PlaceMapHost.of(tester);
+    }
+
+    void tapPlace(WidgetTester tester, String id) {
+      tester.state<MapScreenState>(find.byType(MapScreen)).handlePlaceTap(id);
+    }
+
+    testWidgets('tapping a place shows its category and name', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      expect(find.text('Tarihi mekân: Aspendos'), findsOneWidget);
+      expect(
+        find.descendant(of: chip, matching: find.text('H')),
+        findsOneWidget,
+      );
+      expect(_PlaceMapHost.selected(tester), 'p1');
+    });
+
+    testWidgets('uses Turkish prefixes for each category', (tester) async {
+      await pumpHost(tester);
+
+      tapPlace(tester, 'p2');
+      await tester.pump();
+      expect(find.text('Turistik mekân: Kaleiçi'), findsOneWidget);
+
+      tapPlace(tester, 'p3');
+      await tester.pump();
+      expect(find.text('Mekân: Çarşı'), findsOneWidget);
+    });
+
+    testWidgets('another marker replaces the label and the selection', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+
+      tapPlace(tester, 'p1');
+      await tester.pump();
+      tapPlace(tester, 'p2');
+      await tester.pump();
+
+      expect(find.text('Turistik mekân: Kaleiçi'), findsOneWidget);
+      expect(find.text('Tarihi mekân: Aspendos'), findsNothing);
+      expect(_PlaceMapHost.selected(tester), 'p2');
+    });
+
+    testWidgets(
+        'tapping the selected marker again clears label and '
+        'selection', (tester) async {
+      await pumpHost(tester);
+
+      tapPlace(tester, 'p1');
+      await tester.pump();
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      expect(_PlaceMapHost.selected(tester), isNull);
+      expect(chip, findsNothing);
+    });
+
+    testWidgets('an unknown id shows nothing and does not throw', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+
+      tapPlace(tester, 'missing');
+      await tester.pump();
+
+      expect(chip, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an empty name shows nothing and hides an older label', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      tapPlace(tester, 'p4');
+      await tester.pump();
+
+      expect(chip, findsNothing);
+      expect(_PlaceMapHost.selected(tester), 'p4');
+    });
+
+    testWidgets('hides itself after about 3 seconds', (tester) async {
+      await pumpHost(tester);
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      await tester.pump(RouteEndpointLabel.autoHideDuration);
+
+      expect(chip, findsNothing);
+      // The selection stays; only the label hides.
+      expect(_PlaceMapHost.selected(tester), 'p1');
+    });
+
+    testWidgets('selecting another place elsewhere hides the label', (
+      tester,
+    ) async {
+      final host = await pumpHost(tester);
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      // For example a card tap in the recommendation sheet.
+      host.select('p2');
+      await tester.pump();
+
+      expect(chip, findsNothing);
+    });
+
+    // Regression: tapping the selected (red) marker again made the place
+    // circles disappear. One tap arrived through both the circle and the
+    // letter layer and was handled inside the native tap callback, so the
+    // selection toggled twice and the layers were redrawn while the
+    // callback was still running.
+    group('marker tap from the native layers (regression)', () {
+      void layerTap(WidgetTester tester, Object? placeId) {
+        tester
+            .state<MapScreenState>(find.byType(MapScreen))
+            .handlePlaceAnnotationTap({'placeId': placeId});
+      }
+
+      // The tap is handled by a zero-delay timer; pump() alone does not
+      // fire it, so time is moved on by 1 ms.
+      Future<void> flushTap(WidgetTester tester) =>
+          tester.pump(const Duration(milliseconds: 1));
+
+      testWidgets('is handled after the tap callback, not inside it', (
+        tester,
+      ) async {
+        await pumpHost(tester);
+
+        layerTap(tester, 'p1');
+        expect(_PlaceMapHost.selected(tester), isNull);
+
+        await flushTap(tester);
+        expect(_PlaceMapHost.selected(tester), 'p1');
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      testWidgets('circle and letter reporting one tap select once', (
+        tester,
+      ) async {
+        await pumpHost(tester);
+
+        layerTap(tester, 'p1'); // circle layer
+        layerTap(tester, 'p1'); // letter layer, same physical tap
+        await flushTap(tester);
+
+        expect(_PlaceMapHost.selected(tester), 'p1');
+        expect(find.text('Tarihi mekân: Aspendos'), findsOneWidget);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      testWidgets('tapping the selected marker again clears it once', (
+        tester,
+      ) async {
+        await pumpHost(tester);
+        layerTap(tester, 'p1');
+        layerTap(tester, 'p1');
+        await flushTap(tester);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+
+        // Second physical tap on the now red marker, again from both layers.
+        layerTap(tester, 'p1');
+        layerTap(tester, 'p1');
+        await flushTap(tester);
+
+        expect(_PlaceMapHost.selected(tester), isNull);
+        expect(chip, findsNothing);
+        await tester.pump(PlaceTapDeduper.defaultWindow);
+      });
+
+      testWidgets('ignores taps without a place id', (tester) async {
+        await pumpHost(tester);
+
+        layerTap(tester, null);
+        layerTap(tester, 42);
+        await flushTap(tester);
+
+        expect(_PlaceMapHost.selected(tester), isNull);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a tap after the map is gone does nothing', (tester) async {
+        await pumpHost(tester);
+
+        layerTap(tester, 'p1');
+        await tester.pumpWidget(const SizedBox());
+        await flushTap(tester);
+
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    testWidgets('an A/B tap replaces a place label', (tester) async {
+      await pumpHost(tester);
+      tapPlace(tester, 'p1');
+      await tester.pump();
+
+      tester
+          .state<RouteEndpointLabelState>(find.byType(RouteEndpointLabel))
+          .show(RouteEndpoint.origin);
+      await tester.pump();
+
+      expect(find.text('Başlangıç: Ankara'), findsOneWidget);
+      expect(find.text('Tarihi mekân: Aspendos'), findsNothing);
+    });
+  });
+}
+
+/// Holds the selected place the way RoutePlannerPage does: a tap on the
+/// selected marker clears it, any other tap selects the tapped place.
+class _PlaceMapHost extends StatefulWidget {
+  const _PlaceMapHost({required this.places});
+
+  final List<MapPlaceMarker> places;
+
+  static _PlaceMapHostState of(WidgetTester tester) =>
+      tester.state<_PlaceMapHostState>(find.byType(_PlaceMapHost));
+
+  static String? selected(WidgetTester tester) => of(tester).selectedId;
+
+  @override
+  State<_PlaceMapHost> createState() => _PlaceMapHostState();
+}
+
+class _PlaceMapHostState extends State<_PlaceMapHost> {
+  String? selectedId;
+
+  void select(String? id) => setState(() => selectedId = id);
+
+  @override
+  Widget build(BuildContext context) {
+    return MapScreen(
+      hasAccessToken: true,
+      origin: const GeoPoint(39.9334, 32.8597),
+      destination: const GeoPoint(36.8969, 30.7133),
+      originLabel: 'Ankara',
+      destinationLabel: 'Antalya',
+      places: widget.places,
+      selectedPlaceId: selectedId,
+      onPlaceTap: (id) => select(id == selectedId ? null : id),
+    );
+  }
 }
